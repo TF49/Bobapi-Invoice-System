@@ -176,6 +176,14 @@
               >
                 批量导入
               </el-button>
+              <el-button
+                class="export-button"
+                :icon="Download"
+                :disabled="loading"
+                @click="exportDialogVisible = true"
+              >
+                导出
+              </el-button>
             </div>
           </div>
         </div>
@@ -1356,6 +1364,12 @@
       </template>
     </el-dialog>
 
+    <!-- 导出开票记录弹窗 -->
+    <InvoiceExportDialog
+      v-model="exportDialogVisible"
+      :rows="filteredInvoices"
+    />
+
     <!-- 批量导入弹窗 -->
     <InvoiceBatchImportDialog
       v-model="batchImportVisible"
@@ -1410,6 +1424,7 @@ import AnimatedContent from '@/components/bits/AnimatedContent.vue'
 import CountUp from '@/components/bits/CountUp.vue'
 import SpotlightCard from '@/components/bits/SpotlightCard.vue'
 import InvoiceBatchImportDialog from '@/components/InvoiceBatchImportDialog.vue'
+import InvoiceExportDialog from '@/components/InvoiceExportDialog.vue'
 import { saveBlobResponse } from '@/utils/download'
 import { copyImageToClipboard, copyTextToClipboard } from '@/utils/clipboard'
 import { generateIdempotencyKey } from '@/utils/idempotency'
@@ -1590,6 +1605,7 @@ const handleCurrentChange = (val: number) => {
 
 // 批量导入相关
 const batchImportVisible = ref(false)
+const exportDialogVisible = ref(false)
 
 // 额度相关状态
 const quotaBalance = ref(0)
@@ -2477,7 +2493,8 @@ onBeforeUnmount(() => {
   box-shadow: 0 4px 12px rgba(18, 113, 91, 0.2);
 }
 
-.batch-import-button {
+.batch-import-button,
+.export-button {
   flex-shrink: 0;
   color: var(--color-primary);
   background: var(--color-primary-soft);
@@ -2518,7 +2535,9 @@ onBeforeUnmount(() => {
 }
 
 .batch-import-button:hover,
-.batch-import-button:focus-visible {
+.batch-import-button:focus-visible,
+.export-button:hover,
+.export-button:focus-visible {
   color: #fff;
   background: var(--color-primary-hover);
   border-color: var(--color-primary-hover);
@@ -3278,7 +3297,8 @@ onBeforeUnmount(() => {
   }
 
   .records-panel .action-buttons-wrap .submit-action-button,
-  .records-panel .action-buttons-wrap .batch-import-button {
+  .records-panel .action-buttons-wrap .batch-import-button,
+  .records-panel .action-buttons-wrap .export-button {
     flex: 1;
     min-width: 0;
     padding: 0 8px;

@@ -147,6 +147,11 @@
             <el-tooltip content="刷新列表" placement="top">
               <el-button class="refresh-button" :icon="RefreshRight" :loading="loading" aria-label="刷新列表" @click="loadInvoices" />
             </el-tooltip>
+            <el-tooltip content="按当前筛选结果导出 Excel" placement="top">
+              <el-button class="export-button" :icon="Download" :disabled="loading" @click="exportDialogVisible = true">
+                导出
+              </el-button>
+            </el-tooltip>
 
             <div v-if="userStore.role === 'ADMIN'" class="admin-create-actions">
               <el-button type="primary" :icon="Plus" class="submit-action-button" @click="showSubmitDialog">
@@ -1330,6 +1335,13 @@
       @change="handleReplaceFileChange"
     />
 
+    <!-- 导出开票记录弹窗 -->
+    <InvoiceExportDialog
+      v-model="exportDialogVisible"
+      :rows="filteredInvoices"
+      is-admin
+    />
+
     <!-- 批量导入发票弹窗（管理员端） -->
     <InvoiceBatchImportDialog
       v-model="showBatchDialog"
@@ -1609,6 +1621,7 @@ import { getTaxRateOptions, coerceTaxRateForSeller, DEFAULT_TAX_RATE, formatTaxR
 import { userApi } from '@/api/user'
 import AppHeader from '@/components/AppHeader.vue'
 import InvoiceBatchImportDialog from '@/components/InvoiceBatchImportDialog.vue'
+import InvoiceExportDialog from '@/components/InvoiceExportDialog.vue'
 import TaxFlowSearch from '@/components/TaxFlowSearch.vue'
 import TaxFlowDrawer from '@/components/TaxFlowDrawer.vue'
 import type { TaxFlowScope } from '@/api/invoiceFlow'
@@ -2544,6 +2557,7 @@ onBeforeUnmount(() => {
 // ==================== 管理员提交发票申请功能 ====================
 const submitDialogVisible = ref(false)
 const showBatchDialog = ref(false)
+const exportDialogVisible = ref(false)
 const defaultUserQuota = ref<number | null>(null)
 const submitSubmitting = ref(false)
 const submitPendingIdempotencyKey = ref<string | null>(null)
@@ -2870,6 +2884,11 @@ const handleBatchSuccess = async () => {
   height: 38px;
   padding: 0;
 
+}
+
+.export-button {
+  height: 38px;
+  margin-left: 0;
 }
 
 .records-table :deep(.el-table__row td) {
