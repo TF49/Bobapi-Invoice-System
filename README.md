@@ -358,7 +358,7 @@ OpenAPI 不提供盖章额度查询；上传时额度不足只返回"盖章额�
 | `INVOICE_BATCH_IP_LIMIT` | `20` | 否 | 批量提交 IP 维度次数 |
 | `INVOICE_BATCH_IP_WINDOW_MINUTES` | `5` | 否 | 批量提交 IP 维度窗口（分钟） |
 | `TRUST_FORWARDED_HEADERS` | `false`（compose 中为 `true`） | 否 | 是否解析 `X-Forwarded-For`；仅当直连来源属于 `TRUSTED_PROXIES` 时生效 |
-| `TRUSTED_PROXIES` | `127.0.0.0/8,::1/128`（compose 中为 `172.16.238.10`） | 否 | 可信代理 IP / CIDR，逗号分隔。只填反向代理的确切地址，**不要填整个私有网段**（见下） |
+| `TRUSTED_PROXIES` | `127.0.0.0/8,::1/128`（compose 中为 `172.16.238.10,172.16.238.1`） | 否 | 可信代理 IP / CIDR，逗号分隔。只填反向代理的确切地址，**不要填整个私有网段**（见下） |
 | `REGISTER_IP_HOURLY_LIMIT` | `3` | 否 | 单 IP 每小时成功注册上限，`0` 关闭 |
 | `REGISTER_IP_DAILY_LIMIT` | `10` | 否 | 单 IP 每天成功注册上限，`0` 关闭 |
 | `REGISTER_SUBNET_DAILY_LIMIT` | `30` | 否 | 同一 IPv4 /24 或 IPv6 /64 每天成功注册上限，`0` 关闭 |
@@ -375,7 +375,8 @@ OpenAPI 不提供盖章额度查询；上传时额度不足只返回"盖章额�
 > **可信代理只填确切地址**：后端从 `X-Forwarded-For` 右侧向左跳过可信代理，取第一个不可信地址作为客户端 IP。
 > 如果把 `192.168.0.0/16` 这类网段整体设为可信，处在该网段内的内网客户端会被当成代理跳过，
 > 其自行伪造的 `X-Forwarded-For` 就会被采用，从而绕过按 IP 的限流与验证码锁定。
-> Docker 部署时 compose 已为前端 Nginx 固定 IP `172.16.238.10`，后端只信任这一个地址；
+> Docker 部署时 compose 已为前端 Nginx 固定 IP `172.16.238.10`、并把网络网关固定为 `172.16.238.1`
+> （宿主机 nginx 经端口映射转发进来时源地址就是网关），后端只信任这两个地址；
 > 前面还有 CDN / 云负载均衡时，把其回源地址追加到 `TRUSTED_PROXIES`。
 > 按 IP 计数的注册与验证码限制会让共用出口 IP（公司 NAT）的用户共享额度，可按实际情况调大。
 

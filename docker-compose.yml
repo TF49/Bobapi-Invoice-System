@@ -44,10 +44,11 @@ services:
       FILE_MAX_SIZE: ${FILE_MAX_SIZE:-50MB}
       REQUEST_MAX_SIZE: ${REQUEST_MAX_SIZE:-50MB}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:8081,http://127.0.0.1:8080,http://127.0.0.1:8081,http://localhost:5173,http://127.0.0.1:8080,http://127.0.0.1:5173}
-      # 后端位于前端 Nginx 之后：只信任 Nginx 容器固定 IP 发来的转发头，用于限流与验证码绑定真实 IP。
-      # 修改下方 frontend 的 ipv4_address 时必须同步修改这里；前面还有 CDN / 负载均衡时把其回源地址追加进来。
+      # 后端位于前端 Nginx 之后：只信任 Nginx 容器固定 IP 与 Docker 网关发来的转发头，用于限流与验证码绑定真实 IP。
+      # 前端 Nginx 容器 + Docker 网关（宿主机 nginx 经端口映射进来时，源地址就是网关）。
+      # 修改下方 frontend 的 ipv4_address 或网络 gateway 时必须同步修改这里；前面还有 CDN / 负载均衡时把其回源地址追加进来。
       TRUST_FORWARDED_HEADERS: ${TRUST_FORWARDED_HEADERS:-true}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.238.10}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.238.10,172.16.238.1}
       REGISTER_IP_HOURLY_LIMIT: ${REGISTER_IP_HOURLY_LIMIT:-3}
       REGISTER_IP_DAILY_LIMIT: ${REGISTER_IP_DAILY_LIMIT:-10}
       REGISTER_SUBNET_DAILY_LIMIT: ${REGISTER_SUBNET_DAILY_LIMIT:-30}
@@ -109,7 +110,10 @@ networks:
     ipam:
       config:
         # 固定子网，供 frontend 使用固定 IP。若与宿主机已有网段冲突，修改此处并同步
-        # frontend 的 ipv4_address 与 backend 的 TRUSTED_PROXIES。
+        # frontend 的 ipv4_address、gateway 与 backend 的 TRUSTED_PROXIES。
         - subnet: 172.16.238.0/24
           # 其他容器的动态 IP 只从后半段分配，避免占用 frontend 的固定 IP
           ip_range: 172.16.238.128/25
+          # 固定网关地址：不写时 Docker 会自动从 ip_range 中挑选（如 .128），不同服务器可能不同，
+          # 写死后 backend 的 TRUSTED_PROXIES 才能始终对得上
+          gateway: 172.16.238.1
