@@ -78,6 +78,14 @@ async function mountPage() {
   return wrapper
 }
 
+async function selectTaxRate(page: VueWrapper, taxRate: string) {
+  const taxRateSelect = page.findAllComponents({ name: 'ElSelect' }).find(c =>
+    c.attributes('data-testid') === 'tax-rate-select' || c.find('[data-testid="tax-rate-select"]').exists())
+  expect(taxRateSelect).toBeTruthy()
+  await taxRateSelect!.setValue(taxRate)
+  await flushPromises()
+}
+
 describe('UserInvoice', () => {
   beforeEach(() => {
     mockedUseUserStore.mockReturnValue({
@@ -985,6 +993,17 @@ describe('UserInvoice', () => {
     expect(badge.find('.vat-special-ico').exists()).toBe(true)
   })
 
+  it('shows the actual deduction under the invoice amount', async () => {
+    mockedApi.getMyInvoices.mockResolvedValue([
+      { ...completedInvoice, id: 71, amount: 718, feeRate: 0.02, deductedQuota: 14.36 }
+    ])
+
+    const page = await mountPage()
+    const deduction = page.find('[data-testid="deducted-amount"]')
+    expect(deduction.text()).toBe('扣: ¥14.36')
+    expect(deduction.attributes('title')).toContain('开票金额 ¥718.00')
+  })
+
   it('renders normal badge with icon for NORMAL invoice in user table', async () => {
     const normalInvoice: Invoice = {
       ...completedInvoice,
@@ -1000,10 +1019,10 @@ describe('UserInvoice', () => {
     expect(badge.find('.normal-ico').exists()).toBe(true)
   })
 
-  it('validates 3x quota requirement when submitting VAT_SPECIAL invoice', async () => {
+  it('rejects VAT_SPECIAL invoice when balance cannot cover amount × (tax rate + 4%)', async () => {
     mockedQuotaApi.getMyQuota.mockResolvedValue({
       userId: 1,
-      balance: 200,
+      balance: 5,
       totalRecharged: 200,
       totalDeducted: 0
     })
@@ -1025,6 +1044,7 @@ describe('UserInvoice', () => {
     expect(vatSpecialRadio).toBeDefined()
     await vatSpecialRadio!.trigger('click')
     await flushPromises()
+    await selectTaxRate(page, '6%')
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -1032,7 +1052,7 @@ describe('UserInvoice', () => {
     await flushPromises()
 
     expect(mockedApi.createInvoice).not.toHaveBeenCalled()
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('专票按 3 倍扣除需 ¥300.00'))
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('本次需扣除 ¥10.00（开票金额 × 扣除费率 10%）'))
   })
 
   it('submits multiple invoices successfully using createInvoicesBatch when count > 1', async () => {
@@ -1096,10 +1116,10 @@ describe('UserInvoice', () => {
     expect(mockedApi.getMyInvoices).toHaveBeenCalledTimes(2)
   })
 
-  it('rejects multiple invoice submission when quota is insufficient', async () => {
+  it('rejects multiple invoice submission when balance is insufficient', async () => {
     mockedQuotaApi.getMyQuota.mockResolvedValue({
       userId: 1,
-      balance: 200,
+      balance: 5,
       totalRecharged: 1000,
       totalDeducted: 800
     })
@@ -1123,7 +1143,7 @@ describe('UserInvoice', () => {
 
     expect(mockedApi.createInvoicesBatch).not.toHaveBeenCalled()
     expect(mockedApi.createInvoice).not.toHaveBeenCalled()
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('共 3 张发票需要 ¥300.00'))
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('共 3 张需扣除 ¥9.00（开票金额 × 扣除费率 3%）'))
   })
 
   it('submits tech company normal invoice with sellerCompany TECH', async () => {
@@ -1163,10 +1183,10 @@ describe('UserInvoice', () => {
     )
   })
 
-  it('rejects tech company invoice when quota is insufficient (4% fee rate / 1.33x multiplier)', async () => {
+  it('rejects tech company normal invoice when balance is insufficient (免税 + 4%)', async () => {
     mockedQuotaApi.getMyQuota.mockResolvedValue({
       userId: 1,
-      balance: 1300,
+      balance: 30,
       totalRecharged: 2000,
       totalDeducted: 700
     })
@@ -1193,13 +1213,13 @@ describe('UserInvoice', () => {
     await flushPromises()
 
     expect(mockedApi.createInvoice).not.toHaveBeenCalled()
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('科技公司发票按 1.33 倍扣除需 ¥1333.33'))
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('本次需扣除 ¥40.00（开票金额 × 扣除费率 4%）'))
   })
 
-  it('rejects tech company vat special invoice when quota is insufficient (10% fee rate / 3.33x multiplier)', async () => {
+  it('rejects tech company vat special invoice when balance is insufficient (13% + 5%)', async () => {
     mockedQuotaApi.getMyQuota.mockResolvedValue({
       userId: 1,
-      balance: 3300,
+      balance: 100,
       totalRecharged: 5000,
       totalDeducted: 1700
     })
@@ -1221,6 +1241,7 @@ describe('UserInvoice', () => {
     const vatSpecialRadio = radios.find(r => r.text().includes('专票'))
     await vatSpecialRadio!.trigger('click')
     await flushPromises()
+    await selectTaxRate(page, '13%')
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -1228,6 +1249,35 @@ describe('UserInvoice', () => {
     await flushPromises()
 
     expect(mockedApi.createInvoice).not.toHaveBeenCalled()
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('科技公司专票按 3.33 倍扣除需 ¥3333.33'))
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('本次需扣除 ¥180.00（开票金额 × 扣除费率 18%）'))
+  })
+
+  it('shows tax-rate options with deduct rate and the deduction formula below the select', async () => {
+    const page = await mountPage()
+    const openSubmitBtn = page.findAll('button').find(button => button.text().includes('提交申请'))
+    await openSubmitBtn!.trigger('click')
+    await flushPromises()
+
+    const inputs = page.find('.submit-invoice-dialog').findAll('input')
+    await inputs[4].setValue('100.00')
+    await flushPromises()
+
+    const hint = () => page.find('[data-testid="deduct-hint"]').text()
+    expect(hint()).toContain('预计扣除金额：¥3.00')
+    expect(hint()).toContain('扣除费率 = 免税 + 3%')
+
+    await selectTaxRate(page, '6%')
+    expect(hint()).toContain('预计扣除金额：¥9.00')
+    expect(hint()).toContain('开票金额 ¥100.00')
+    expect(hint()).toContain('扣除费率 9%')
+    expect(hint()).toContain('扣除费率 = 税率 6% + 3%')
+
+    const taxRateSelect = page.findAllComponents({ name: 'ElSelect' })
+      .find(c => c.attributes('data-testid') === 'tax-rate-select' || c.find('[data-testid="tax-rate-select"]').exists())
+    const labels = taxRateSelect!.findAllComponents({ name: 'ElOption' }).map(option => option.props('label'))
+    expect(labels).toEqual([
+      '免税（扣 3%）', '6%（扣 9%）', '7%（扣 10%）', '8%（扣 11%）', '9%（扣 12%）',
+      '10%（扣 13%）', '11%（扣 14%）', '12%（扣 15%）', '13%（扣 16%）'
+    ])
   })
 })

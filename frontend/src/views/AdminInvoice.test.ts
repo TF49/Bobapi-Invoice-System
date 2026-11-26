@@ -236,7 +236,7 @@ describe('AdminInvoice', () => {
     await flushPromises()
 
     expect(mockedInvoiceApi.confirmRedFlush).toHaveBeenCalledWith(301, undefined)
-    expect(ElMessage.success).toHaveBeenCalledWith('已完成发票红冲标记，额度已自动退还至用户账户')
+    expect(ElMessage.success).toHaveBeenCalledWith('已完成发票红冲标记，扣除金额已自动退还至用户余额')
   })
 
   it('opens reject red flush dialog and submits rejection', async () => {
@@ -351,11 +351,27 @@ describe('AdminInvoice', () => {
     expect(page.text()).not.toContain('普通企业')
   })
 
+  it('shows the actual deduction under the invoice amount and marks refunded ones', async () => {
+    mockedInvoiceApi.getAllInvoices.mockResolvedValue([
+      { ...pendingInvoice, id: 601, amount: 198, feeRate: 0.02, deductedQuota: 3.96 },
+      { ...pendingInvoice, id: 602, amount: 100, feeRate: 0.03, deductedQuota: 3, status: 'CANCELLED' }
+    ])
+
+    const page = await mountPage()
+    const deductions = page.findAll('[data-testid="deducted-amount"]')
+    expect(deductions.map(d => d.text())).toEqual(['扣: ¥3.96', '扣: ¥3.00'])
+    expect(deductions[0].classes()).not.toContain('is-refunded')
+    expect(deductions[0].attributes('title')).toContain('扣除费率 2%')
+    expect(deductions[1].classes()).toContain('is-refunded')
+    expect(deductions[1].attributes('title')).toContain('已退还至余额')
+  })
+
   it('includes invoiceCategory when submitting edit form', async () => {
     const vatSpecialInvoice: Invoice = {
       ...pendingInvoice,
       id: 505,
-      invoiceCategory: 'VAT_SPECIAL'
+      invoiceCategory: 'VAT_SPECIAL',
+      taxRate: '6%'
     }
     mockedInvoiceApi.getAllInvoices.mockResolvedValue([vatSpecialInvoice])
     mockedInvoiceApi.updateInvoice.mockResolvedValue({} as never)
@@ -374,7 +390,33 @@ describe('AdminInvoice', () => {
     await flushPromises()
 
     expect(mockedInvoiceApi.updateInvoice).toHaveBeenCalledWith(505, expect.objectContaining({
-      invoiceCategory: 'VAT_SPECIAL'
+      invoiceCategory: 'VAT_SPECIAL',
+      taxRate: '6%'
     }))
+  })
+
+  it('requires choosing a tax rate before saving a legacy 免税 VAT_SPECIAL invoice', async () => {
+    const legacyVatSpecialInvoice: Invoice = {
+      ...pendingInvoice,
+      id: 506,
+      invoiceCategory: 'VAT_SPECIAL',
+      taxRate: 'EXEMPT'
+    }
+    mockedInvoiceApi.getAllInvoices.mockResolvedValue([legacyVatSpecialInvoice])
+    mockedInvoiceApi.updateInvoice.mockResolvedValue({} as never)
+
+    const page = await mountPage()
+    await page.find('.action-btn.icon-only-btn').trigger('click')
+    await flushPromises()
+
+    const saveBtn = page.findAll('.dialog-footer button').find(b => b.text().includes('保存修改'))
+    await saveBtn!.trigger('click')
+    await flushPromises()
+
+    expect(mockedInvoiceApi.updateInvoice).not.toHaveBeenCalled()
+    expect(ElMessage.warning).toHaveBeenCalledWith('请检查并完善发票信息')
+    const taxRateSelect = page.findAllComponents({ name: 'ElSelect' })
+      .find(c => c.props('placeholder') === '请选择税率')
+    expect(taxRateSelect?.props('modelValue')).toBe('')
   })
 })

@@ -19,7 +19,7 @@ export interface ParsedInvoiceRow {
   remark: string;          // 备注（可选）
   specification?: string;  // 规格型号（可选）
   unit?: string;           // 单位（可选）
-  taxRate?: string;        // 税率 / 是否免税（可选：免税/1%/3%/5%，默认免税；普通公司仅支持免税）
+  taxRate?: string;        // 税率 / 是否免税（免税或 1%~13% 整数税率，普票默认免税；专票必填；可选范围按出票主体+票种限制）
   error?: string;          // 错误信息
 }
 
@@ -359,9 +359,9 @@ export function validateRow(row: ParsedInvoiceRow): string | null {
     }
   }
 
-  // 税率校验（选填，默认免税）
+  // 税率取值校验（普票选填默认免税；专票必填、主体范围限制在预览层按批次出票主体叠加校验）
   if (normalizeTaxRate(row.taxRate) === null) {
-    return '税率必须为免税、1%、3% 或 5%';
+    return '税率必须为免税或 1%~13% 的整数税率';
   }
 
   // 备注校验（可选）
@@ -453,10 +453,10 @@ export function generateTemplate(): string {
     '500.00',
     'AI订阅服务费',
     '专票',
-    'AI订阅服务费专票申请示例（按3倍扣除额度）',
+    'AI订阅服务费专票申请示例（专票必须填写税率，扣除费率 = 税率 + 加点）',
     '',
     '',
-    '免税'
+    '6%'
   ];
   const sampleDataRow3 = [
     '示例公司C',
@@ -464,7 +464,7 @@ export function generateTemplate(): string {
     '800.00',
     '计算服务费',
     '普票',
-    '计算服务费开票申请示例（税率 1%/3%/5% 仅科技公司可填）',
+    '计算服务费开票申请示例（普通公司普票可填免税或6%~13%；科技公司普票可填免税或1%~5%）',
     '',
     '次',
     '免税'

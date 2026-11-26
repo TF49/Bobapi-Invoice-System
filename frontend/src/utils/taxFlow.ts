@@ -4,7 +4,7 @@ export type TaxFlowTone = 'primary' | 'danger' | 'success' | 'warning' | 'info'
 
 export const TAX_FLOW_EVENT_META: Record<InvoiceEventType, { label: string; tone: TaxFlowTone }> = {
   SUBMITTED: { label: '提交申请', tone: 'primary' },
-  QUOTA_DEDUCTED: { label: '扣除额度', tone: 'danger' },
+  QUOTA_DEDUCTED: { label: '余额扣费', tone: 'danger' },
   ADMIN_UPDATED: { label: '管理员修改', tone: 'info' },
   ISSUED: { label: '开票完成', tone: 'success' },
   FILE_REPLACED: { label: '替换发票文件', tone: 'info' },

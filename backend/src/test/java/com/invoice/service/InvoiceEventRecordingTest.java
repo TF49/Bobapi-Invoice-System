@@ -83,8 +83,8 @@ class InvoiceEventRecordingTest {
             inv.setId(99L);
             return 1;
         });
-        UserQuotaTransaction tx = transaction(3095L, "900.00", "开票扣除");
-        when(userQuotaService.deductQuota(8L, new BigDecimal("100.00"), 99L)).thenReturn(tx);
+        UserQuotaTransaction tx = transaction(3095L, "27.00", "开票扣除");
+        when(userQuotaService.deductQuota(eq(8L), eq(new BigDecimal("3.00")), eq(99L), anyString())).thenReturn(tx);
 
         service.createInvoice(8L, "12345678-1234-1234-1234-123456789099",
                 "示例公司", "ABCDEFGHIJKLMNO", new BigDecimal("100.00"), InvoiceService.FIXED_INVOICE_TYPE, null);
@@ -93,7 +93,7 @@ class InvoiceEventRecordingTest {
         order.verify(invoiceEventService).record(any(Invoice.class), eq(InvoiceEvent.SUBMITTED), eq("USER"), eq(8L),
                 isNull(), isNull(), org.mockito.ArgumentMatchers.contains("网页提交"));
         order.verify(invoiceEventService).record(any(Invoice.class), eq(InvoiceEvent.QUOTA_DEDUCTED), eq("USER"), eq(8L),
-                eq(new BigDecimal("-100.00")), eq(tx), eq("开票扣除"));
+                eq(new BigDecimal("-3.00")), eq(tx), eq("开票扣除"));
     }
 
     @Test
@@ -110,7 +110,7 @@ class InvoiceEventRecordingTest {
         verify(invoiceEventService).record(any(Invoice.class), eq(InvoiceEvent.SUBMITTED), eq("API"), eq(8L),
                 isNull(), isNull(), org.mockito.ArgumentMatchers.contains("ORDER-1"));
         verify(invoiceEventService).record(any(Invoice.class), eq(InvoiceEvent.QUOTA_DEDUCTED), eq("API"), eq(8L),
-                eq(new BigDecimal("-50.00")), isNull(), anyString());
+                eq(new BigDecimal("-1.50")), isNull(), anyString());
     }
 
     @Test
@@ -124,8 +124,8 @@ class InvoiceEventRecordingTest {
         Invoice first = batchInvoice(101L, 2, "100.00");
         Invoice second = batchInvoice(102L, 4, "20.50");
         when(invoiceMapper.selectByBatchId(50L)).thenReturn(List.of(first, second));
-        when(userQuotaService.deductBatchQuota(8L, new BigDecimal("120.50"), 50L))
-                .thenReturn(transaction(3093L, "879.50", "批量开票扣除(批次#50)"));
+        when(userQuotaService.deductBatchQuota(8L, new BigDecimal("3.62"), 50L))
+                .thenReturn(transaction(3093L, "26.38", "批量开票扣除(批次#50)"));
 
         service.createInvoicesBatch(8L, "batch-1234567890123456", List.of(
                 batchItem(2, "示例公司", "ABCDE12345678901", "100"),
@@ -142,10 +142,10 @@ class InvoiceEventRecordingTest {
                         org.assertj.core.groups.Tuple.tuple(102L, InvoiceEvent.SUBMITTED),
                         org.assertj.core.groups.Tuple.tuple(102L, InvoiceEvent.QUOTA_DEDUCTED));
         InvoiceEvent secondDeduct = events.get(3);
-        assertThat(secondDeduct.getQuotaDelta()).isEqualByComparingTo("-20.50");
+        assertThat(secondDeduct.getQuotaDelta()).isEqualByComparingTo("-0.62");
         assertThat(secondDeduct.getQuotaTransactionId()).isEqualTo(3093L);
         assertThat(secondDeduct.getBalanceAfter()).isNull();
-        assertThat(secondDeduct.getDetail()).contains("批次 #50").contains("本票占 ¥20.50");
+        assertThat(secondDeduct.getDetail()).contains("批次 #50").contains("本票占 ¥0.62");
         assertThat(events.get(2).getDetail()).contains("第 4 行");
     }
 
@@ -220,18 +220,18 @@ class InvoiceEventRecordingTest {
     @Test
     void adminUpdateRecordsChangedFieldsAndQuotaDifference() {
         Invoice existing = invoice(14L, 8L, "PENDING");
-        existing.setDeductedQuota(new BigDecimal("100.00"));
+        existing.setDeductedQuota(new BigDecimal("3.00"));
         when(invoiceMapper.selectById(14L)).thenReturn(existing);
-        UserQuotaTransaction tx = transaction(3200L, "500.00", "管理员调整发票补扣额度");
-        when(userQuotaService.adjustQuotaForInvoiceAmountChange(8L, new BigDecimal("100.00"), 14L, 1L)).thenReturn(tx);
+        UserQuotaTransaction tx = transaction(3200L, "15.00", "管理员修改发票补扣");
+        when(userQuotaService.adjustQuotaForInvoiceAmountChange(8L, new BigDecimal("3.00"), 14L, 1L)).thenReturn(tx);
 
         service.adminUpdateInvoice(14L, "示例公司", "ABCDEFGHIJKLMNO",
                 new BigDecimal("200.00"), InvoiceService.FIXED_INVOICE_TYPE, null, 1L);
 
         ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
         verify(invoiceEventService).record(any(Invoice.class), eq(InvoiceEvent.ADMIN_UPDATED), eq("ADMIN"), eq(1L),
-                eq(new BigDecimal("-100.00")), eq(tx), detail.capture());
-        assertThat(detail.getValue()).isEqualTo("金额 100.00 → 200.00；补扣额度 ¥100.00");
+                eq(new BigDecimal("-3.00")), eq(tx), detail.capture());
+        assertThat(detail.getValue()).isEqualTo("金额 100.00 → 200.00；补扣 ¥3.00");
     }
 
     @Test
@@ -285,7 +285,8 @@ class InvoiceEventRecordingTest {
         invoice.setBatchId(50L);
         invoice.setBatchRowNumber(rowNumber);
         invoice.setAmount(new BigDecimal(amount));
-        invoice.setDeductedQuota(new BigDecimal(amount));
+        // 普通公司普票免税：扣除金额 = 开票金额 × 3%
+        invoice.setDeductedQuota(new BigDecimal(amount).multiply(new BigDecimal("0.03")).setScale(2, java.math.RoundingMode.HALF_UP));
         return invoice;
     }
 

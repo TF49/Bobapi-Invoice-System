@@ -39,9 +39,10 @@ describe('invoice tax rate import', () => {
     expect(normalizeTaxRate('免税')).toBe('EXEMPT')
     expect(normalizeTaxRate('0.05')).toBe('5%')
     expect(normalizeTaxRate('1')).toBe('1%')
-    expect(normalizeTaxRate('13%')).toBeNull()
-    expect(validateRow(row({ taxRate: '13%' }))).toBe('税率必须为免税、1%、3% 或 5%')
-    expect(validateRow(row({ taxRate: '5%' }))).toBeNull()
+    expect(normalizeTaxRate('13%')).toBe('13%')
+    expect(normalizeTaxRate('14%')).toBeNull()
+    expect(validateRow(row({ taxRate: '14%' }))).toBe('税率必须为免税或 1%~13% 的整数税率')
+    expect(validateRow(row({ taxRate: '9%' }))).toBeNull()
   })
 })
 

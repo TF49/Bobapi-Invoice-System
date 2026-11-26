@@ -59,11 +59,12 @@ public class SealDocumentController {
     }
 
     /**
-     * 用户直接上传待盖章文件（无需表单，扣除 10 元额度）
+     * 用户上传待盖章文件并填写文件金额，服务费 = max(10 元, 文件金额 × 1%)
      */
     @PostMapping("/upload")
     public ApiResponse<SealDocumentResponse> uploadSourceDocument(
             @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "sealAmount", required = false) String sealAmount,
             @AuthenticationPrincipal JwtUserPrincipal principal,
             HttpServletRequest request) {
         enforceRateLimit(
@@ -73,8 +74,8 @@ public class SealDocumentController {
                 "doc-upload:ip:" + WebUtils.extractClientIp(request),
                 60, Duration.ofMinutes(1), 42901, "当前网络上传过于频繁，请稍后再试");
 
-        SealDocumentResponse response = sealDocumentService.uploadSourceDocument(principal.userId(), file);
-        return ApiResponse.success("文件上传成功，已扣除 10 元额度，等待盖章处理", response);
+        SealDocumentResponse response = sealDocumentService.uploadSourceDocument(principal.userId(), file, sealAmount);
+        return ApiResponse.success("文件上传成功，已扣除服务费 ¥" + response.getFeeAmount().toPlainString() + "，等待盖章处理", response);
     }
 
     /**

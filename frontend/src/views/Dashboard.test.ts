@@ -199,7 +199,7 @@ describe('Dashboard', () => {
     expect(page.text()).toContain('待开发票需求')
     expect(page.text()).toContain('已开具发票')
     expect(page.text()).toContain('累计已开金额')
-    expect(page.text()).toContain('用户额度总余额')
+    expect(page.text()).toContain('用户余额总额')
     expect(page.text()).toContain('供应商已结款项')
     expect(page.text()).toContain('供应商未结款项')
     expect(page.text()).toContain('¥2,300.75')
@@ -208,7 +208,7 @@ describe('Dashboard', () => {
     expect(page.text()).toContain('待开票 1 笔')
     expect(page.text()).toContain('待审充值 2 笔')
 
-    // 验证 9 个 ECharts 图表全部初始化 (含渠道票种画像、履约时效 SLA 与额度资金流动走势)
+    // 验证 9 个 ECharts 图表全部初始化 (含渠道票种画像、履约时效 SLA 与余额收支走势)
     expect(chartMocks.init).toHaveBeenCalledTimes(9)
   })
 
@@ -511,7 +511,7 @@ describe('Dashboard', () => {
 
     const page = await mountPage('ADMIN')
 
-    expect(page.text()).toContain('出票主体与票种已开额度明细 (上游结款依据)')
+    expect(page.text()).toContain('出票主体与票种已开票面明细 (上游结款依据)')
     const cards = page.findAll('.channel-stat-subcard')
     expect(cards).toHaveLength(4)
     expect(page.text()).toContain('普通公司')

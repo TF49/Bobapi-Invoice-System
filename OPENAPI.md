@@ -12,7 +12,7 @@
   - [1.2 API Key 的获取与权限边界](#12-api-key-的获取与权限边界)
   - [1.3 通讯协议与通用规范](#13-通讯协议与通用规范)
 - [2. 核心业务模型与计费扣减机制](#2-核心业务模型与计费扣减机制)
-  - [2.1 发票预付费额度与扣减模型](#21-发票预付费额度与扣减模型)
+  - [2.1 发票预付费余额与扣费模型](#21-发票预付费余额与扣费模型)
   - [2.2 盖章独立服务费机制](#22-盖章独立服务费机制)
   - [2.3 状态流转与生命周期](#23-状态流转与生命周期)
   - [2.4 线上功能与 OpenAPI 范围说明](#24-线上功能与-openapi-范围说明)
@@ -26,8 +26,8 @@
   - [4.2 业务状态码 (Code) 完整清单](#42-业务状态码-code-完整清单)
   - [4.3 典型错误响应示例](#43-典型错误响应示例)
 - [5. API 接口详细说明](#5-api-接口详细说明)
-  - [5.1 额度查询接口](#51-额度查询接口)
-    - [5.1.1 查询发票账户额度](#511-查询发票账户额度)
+  - [5.1 余额查询接口](#51-余额查询接口)
+    - [5.1.1 查询发票账户余额](#511-查询发票账户余额)
   - [5.2 发票管理接口](#52-发票管理接口)
     - [5.2.1 提交单笔开票申请](#521-提交单笔开票申请)
     - [5.2.2 批量提交开票申请 (最多100条/512KB)](#522-批量提交开票申请-最多100条512kb)
@@ -42,6 +42,9 @@
     - [5.3.2 查询盖章文件列表](#532-查询盖章文件列表)
     - [5.3.3 撤销待盖章申请 (退还服务费)](#533-撤销待盖章申请-退还服务费)
     - [5.3.4 下载已盖章完成的文件](#534-下载已盖章完成的文件)
+  - [5.4 接口文档获取](#54-接口文档获取)
+    - [5.4.1 查询当前文档版本](#541-查询当前文档版本)
+    - [5.4.2 获取文档全文 (OPENAPI.md)](#542-获取文档全文-openapimd)
 - [6. 多语言对接代码示例](#6-多语言对接代码示例)
   - [6.1 Python 完整客户端示例](#61-python-完整客户端示例)
   - [6.2 Java 17+ 示例 (HttpClient + Jackson)](#62-java-17-示例-httpclient--jackson)
@@ -87,34 +90,39 @@
 
 ## 2. 核心业务模型与计费扣减机制
 
-### 2.1 发票预付费额度与扣减模型
+### 2.1 发票预付费余额与扣费模型
 
-系统采用**先充值额度、后提开发票**的预付费模型。
+系统采用**先充值、后开票扣费**的预付费模型，账户余额以**人民币**计价。
 
-#### 1. 额度折算基准
-商户充值时采用 **3%（0.03）** 的基准手续费率反算可开票额度：
-$$\text{获得额度} = \frac{\text{充值手续费}}{0.03} \quad (\text{向下取整到分})$$
-*例如：对公转账支付手续费 30.00 元，平台管理员审核通过后，商户发票额度账户将到账 1,000.00 元。*
+#### 1. 充值规则
+充值 **1:1 到账**：支付多少手续费，发票账户余额就增加多少。
+*例如：对公转账支付 30.00 元，平台管理员审核通过后，发票账户余额到账 30.00 元。*
 
-#### 2. 开票扣减额度规则
-系统支持指定 **出票主体公司（`sellerCompany`）** 与 **发票票种（`invoiceCategory`）**，不同的组合对应不同的执行费率及实际扣除额度倍率：
+> 历史说明：旧版本按 3% 将手续费折算为「额度」（付 30 元得 1,000 额度）。升级到 V36 后，存量余额、流水与每张发票的已扣金额统一按「原额度 × 3%」换算为人民币。
 
-| 出票主体 (`sellerCompany`) | 发票票种 (`invoiceCategory`) | 执行费率 | 额度扣除倍率计算公式 | 举例：申请开票 1,000.00 元 |
-| :--- | :--- | :---: | :--- | :--- |
-| **普通公司** (`DEFAULT`, 默认) | **普通发票** (`NORMAL`, 默认) | 3% (`0.0300`) | $\text{扣除额度} = \text{开票金额} \times 1.0$ | 扣除 **1,000.00** 额度 |
-| **普通公司** (`DEFAULT`, 默认) | **增值税专用发票** (`VAT_SPECIAL`) | 9% (`0.0900`) | $\text{扣除额度} = \text{开票金额} \times 3.0$ | 扣除 **3,000.00** 额度 |
-| **科技公司** (`TECH`) | **普通发票** (`NORMAL`, 默认) | 4% (`0.0400`) | $\text{扣除额度} = \text{开票金额} \times \frac{0.04}{0.03}$ | 扣除 **1,333.33** 额度 |
-| **科技公司** (`TECH`) | **增值税专用发票** (`VAT_SPECIAL`) | 10% (`0.1000`) | $\text{扣除额度} = \text{开票金额} \times \frac{0.10}{0.03}$ | 扣除 **3,333.33** 额度 |
+#### 2. 开票扣费规则
+$$\text{扣除金额} = \text{开票金额} \times \text{扣除费率}，\quad \text{扣除费率} = \text{税率（免税按 0\%）} + \text{加点}$$
 
-#### 3. 额度扣减与退还时机
-- **扣减**：开票申请创建成功时，数据库行锁校验余额并**实时原子扣除**。若可用额度不足，事务完整回滚并返回 `40002`，不产生脏数据。
-- **退还**：当发票处于 `PENDING`（待开票）状态时，商户通过接口或界面取消申请，系统**原路退还**创建时实际扣除的额度。
+扣除金额四舍五入到分，单张最低扣除 0.01 元。加点由 **出票主体公司（`sellerCompany`）** 与 **发票票种（`invoiceCategory`）** 决定：
+
+| 出票主体 (`sellerCompany`) | 发票票种 (`invoiceCategory`) | 可选税率 (`taxRate`) | 加点 | 扣除费率 | 举例：开票 1,000.00 元 |
+| --- | --- | --- | --- | --- | --- |
+| **普通公司** (`DEFAULT`, 默认) | **普通发票** (`NORMAL`, 默认) | 免税、6%~13% | +3% | 免税 3%；6%~13% → 9%~16% | 免税扣 **30.00**；6% 扣 **90.00** |
+| **普通公司** (`DEFAULT`, 默认) | **增值税专用发票** (`VAT_SPECIAL`) | 6%~13%（必填） | +4% | 10%~17% | 6% 扣 **100.00** |
+| **科技公司** (`TECH`) | **普通发票** (`NORMAL`, 默认) | 免税、1%~5% | +4% | 免税 4%；1%~5% → 5%~9% | 免税扣 **40.00** |
+| **科技公司** (`TECH`) | **增值税专用发票** (`VAT_SPECIAL`) | 1%~13%（必填） | +5% | 6%~18% | 1% 扣 **60.00** |
+
+#### 3. 扣费与退还时机
+- **扣费**：开票申请创建成功时，数据库行锁校验余额并**实时原子扣除**。若余额不足，事务完整回滚并返回 `40002`，不产生脏数据。
+- **退还**：当发票处于 `PENDING`（待开票）状态时，商户通过接口或界面取消申请，系统**原路退还**创建时实际扣除的金额（`deductedQuota`），不按当前费率重算。
 
 ### 2.2 盖章独立服务费机制
 
-- 盖章业务使用**独立的盖章额度账户**，与发票额度物理隔离。
-- 单次上传待盖章文件固定扣除单次服务费 **10.00 元**。
-- 仅当盖章申请处于 `PENDING` 状态时撤销，系统会自动退还 10.00 元服务费。
+- 盖章业务使用**独立的盖章额度账户**，与发票余额物理隔离。
+- 上传待盖章文件时必须填写文件金额 `sealAmount`，按金额分档扣除服务费：**服务费 = max(¥10, 文件金额 × 1%)**，不设上限。
+  - 文件金额不足 ¥1,000（含不足 ¥10）：统一 **¥10.00**；
+  - 文件金额 ¥1,000 及以上：文件金额 × **1%**（如 ¥5,000 扣 ¥50.00，¥1,234.56 扣 ¥12.35，四舍五入到分）。
+- 仅当盖章申请处于 `PENDING` 状态时撤销，系统会按该工单实际扣除的服务费（`feeAmount`）原样退还。
 - 为保护商户隐私，OpenAPI 不暴露盖章额度余额查询，若上传时盖章额度不足，仅返回 `40002 盖章额度不足，请先充值`。
 
 ### 2.3 状态流转与生命周期
@@ -122,23 +130,23 @@ $$\text{获得额度} = \frac{\text{充值手续费}}{0.03} \quad (\text{向下�
 #### 发票业务状态流转 (`status`)
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING: 接口创建成功 (扣减额度)
+    [*] --> PENDING: 接口创建成功 (余额扣费)
     PENDING --> COMPLETED: 开票员上传发票图片 (可下载)
-    PENDING --> CANCELLED: 商户调用接口取消 (全额退还额度)
+    PENDING --> CANCELLED: 商户调用接口取消 (全额退还扣费)
     COMPLETED --> [*]
     CANCELLED --> [*]
 ```
-- `PENDING`（待开票）：申请已接收，额度已预扣，等待开票员开具发票。在此状态下**允许调用取消接口**。
+- `PENDING`（待开票）：申请已接收，费用已从余额预扣，等待开票员开具发票。在此状态下**允许调用取消接口**。
 - `COMPLETED`（已开票）：开票员已上传发票文件凭证（JPG/PNG）。此时字段 `downloadable = true`，商户可调用下载接口。**已开票状态不可取消**。
-- `CANCELLED`（已取消）：开票申请已被撤回，对应额度已退还商户。
+- `CANCELLED`（已取消）：开票申请已被撤回，扣除金额已退还商户余额。
 
 #### 盖章文件状态流转 (`status`)
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING: 上传文件成功 (扣除10元服务费)
+    [*] --> PENDING: 上传文件成功 (按文件金额扣服务费)
     PENDING --> COMPLETED: 盖章完成并上传交付文件 (可下载)
     PENDING --> REJECTED: 审核驳回 (附带 rejectReason)
-    PENDING --> CANCELLED: 商户主动撤销 (退还10元服务费)
+    PENDING --> CANCELLED: 商户主动撤销 (原样退还服务费)
     COMPLETED --> [*]
     REJECTED --> [*]
     CANCELLED --> [*]
@@ -167,7 +175,7 @@ stateDiagram-v2
 - **约束机制**：
   - 盖章文件上传接口（`POST /open/v1/documents`）**强制必传**此 Header。
   - 发票创建接口推荐传递。若未传，系统将自动使用 `open_<outTradeNo>` 作为幂等键兜底。
-  - ⚠️ **`Idempotency-Key` 与 `outTradeNo` 都不传时，系统为每次请求生成随机幂等键，此时请求不具备任何防重能力**：超时后重试会创建新的申请并再次扣减额度。生产环境请至少传入其中之一。
+  - ⚠️ **`Idempotency-Key` 与 `outTradeNo` 都不传时，系统为每次请求生成随机幂等键，此时请求不具备任何防重能力**：超时后重试会创建新的申请并再次扣费。生产环境请至少传入其中之一。
   - 批量接口未传 `Idempotency-Key` 时同样会生成随机键，整批重试会重复建单，建议每个批次固定一个幂等键。
 - **重复请求的内容比对**：命中已有记录（相同 `outTradeNo` 或相同幂等键）时，系统会比对以下字段：`companyName`、`taxNumber`、`specification`、`unit`、`amount`、`invoiceType`、`invoiceCategory`、`sellerCompany`、`taxRate`。全部一致则直接返回首次创建的记录（不重复扣费）；任一字段不一致则返回 `40902`。`remark` 不参与比对。
 - **冲突判断与错误码**：
@@ -185,11 +193,12 @@ stateDiagram-v2
 | **发票状态查询** | `GET /api/open/v1/invoices/*` | **120 次 / 分钟** | `42905` |
 | **发票文件下载** | `GET /api/open/v1/invoices/*/download` | **120 次 / 分钟** | `42904` |
 | **发票申请取消** | `POST /api/open/v1/invoices/*/cancel` | **30 次 / 分钟** | `42905` |
-| **发票额度查询** | `GET /api/open/v1/quota` | **120 次 / 分钟** | `42907` |
+| **发票余额查询** | `GET /api/open/v1/quota` | **120 次 / 分钟** | `42907` |
 | **盖章文件上传** | `POST /api/open/v1/documents` | **30 次 / 分钟** | `42901` |
 | **盖章列表查询** | `GET /api/open/v1/documents` | **120 次 / 分钟** | `42905` |
 | **盖章申请撤销** | `POST /api/open/v1/documents/{id}/cancel` | **30 次 / 分钟** | `42905` |
 | **盖章交付下载** | `GET /api/open/v1/documents/{id}/download` | **120 次 / 分钟** | `42904` |
+| **接口文档获取** | `GET /api/open/v1/docs/version`、`GET /api/open/v1/docs/openapi.md`（合计） | **60 次 / 分钟** | `42905` |
 
 ### 3.4 网络超时与重试建议
 
@@ -228,7 +237,7 @@ stateDiagram-v2
 | :--- | :--- | :--- | :--- |
 | `200 OK` | `200` | 操作成功 | 正常处理业务载荷 |
 | `400 Bad Request` | `40001` | 参数校验不通过（缺失必填参数、参数格式或长度超出限制） | 检查并修正入参字段 |
-| `400 Bad Request` | `40002` | 账户额度不足（发票可用额度不足，或盖章额度不足） | 前往平台充值额度 |
+| `400 Bad Request` | `40002` | 余额不足（发票余额不足以支付扣除金额，或盖章额度不足） | 前往平台充值 |
 | `400 Bad Request` | `40003` | 业务字段规则非法（如开票类型不在允许白名单内、开票金额超过10位整数） | 检查发票票种、开票类型枚举 |
 | `400 Bad Request` | `40007` | 上传了危险扩展名文件（包含 `.exe`, `.bat`, `.sh`, `.php` 等脚本或可执行文件） | 更换为合规的办公或图片文件 |
 | `401 Unauthorized`| `40100` | 未提供身份凭证 | 检查请求是否带上认证信息 |
@@ -252,11 +261,11 @@ stateDiagram-v2
 
 所有错误都使用 4.1 的统一结构，HTTP 状态码与 `code` 同时生效。客户端应先判断 HTTP 状态码，再读取 `code` 与 `message`。
 
-**额度不足（HTTP 400）**：
+**余额不足（HTTP 400）**：
 ```json
 {
   "code": 40002,
-  "message": "额度不足，当前余额：200.00，需要：500.00",
+  "message": "余额不足，当前余额：¥12.00，本次需扣除：¥30.00",
   "data": null,
   "traceId": "fa9d2b2c-3491-4d79-9014-5efc1c911001"
 }
@@ -308,11 +317,11 @@ stateDiagram-v2
 
 ## 5. API 接口详细说明
 
-### 5.1 额度查询接口
+### 5.1 余额查询接口
 
-#### 5.1.1 查询发票账户额度
+#### 5.1.1 查询发票账户余额
 
-- **接口描述**：获取当前商户账号名下的发票额度余额、累计充值总额与累计消耗总额。
+- **接口描述**：获取当前商户账号名下的发票账户余额、累计充值总额与累计扣除总额（单位：元）。推单前可按「开票金额 × 扣除费率」预估所需金额并与 `balance` 比较。
 - **请求方式**：`GET`
 - **请求路径**：`/api/open/v1/quota`
 - **请求头**：
@@ -324,9 +333,9 @@ stateDiagram-v2
   "code": 200,
   "message": "success",
   "data": {
-    "balance": 52300.50,
-    "totalRecharged": 100000.00,
-    "totalDeducted": 47699.50
+    "balance": 1569.02,
+    "totalRecharged": 3000.00,
+    "totalDeducted": 1430.98
   },
   "traceId": "fa9d2b2c-3491-4d79-9014-5efc1c911001"
 }
@@ -338,7 +347,7 @@ stateDiagram-v2
 
 #### 5.2.1 提交单笔开票申请
 
-- **接口描述**：提交单张发票开具申请。系统实时原子校验额度并扣除。
+- **接口描述**：提交单张发票开具申请。系统按「开票金额 × 扣除费率」实时原子校验余额并扣费。
 - **请求方式**：`POST`
 - **请求路径**：`/api/open/v1/invoices`
 - **请求头**：
@@ -357,8 +366,8 @@ stateDiagram-v2
 | `amount`     | BigDecimal | **是** | 无 | 开票金额（元），最小 `0.01`，最多 10 位整数和 2 位小数 |
 | `invoiceType`| String | 否 | `技术服务费` | 开票类型。**严格白名单校验**，仅支持：<br>• `技术服务费`<br>• `AI订阅服务费`<br>• `计算服务费`<br>• `研发和技术服务`<br>• `信息系统服务`<br>• `AI算力`<br>• `网络技术服务`<br>• `资料打印服务费` |
 | `invoiceCategory`| String | 否 | `NORMAL` | 发票票种：<br>• `NORMAL`：普通发票（普票）<br>• `VAT_SPECIAL`：增值税专用发票（专票）<br>*(支持中文别名“普票/普通发票”、“专票/专用发票”)* |
-| `sellerCompany` | String | 否 | `DEFAULT` | 出票主体公司：<br>• `DEFAULT`：普通公司（默认，普票1倍/专票3倍额度）<br>• `TECH`：科技公司（普票4/3倍/专票10/3倍额度）<br>*(支持中文别名“普通公司”、“科技公司”)* |
-| `taxRate`    | String | 否 | `EXEMPT` | 税率 / 是否免税（下拉选项）：<br>• `EXEMPT`：免税（默认）<br>• `1%`<br>• `3%`<br>• `5%`<br>*(支持别名“免税”、`1`/`0.01`、`3`/`0.03`、`5`/`0.05`；其他值返回 `40003`；税率不影响额度扣除)*<br>**出票主体限制**：`sellerCompany=DEFAULT`（普通公司）**仅支持 `EXEMPT` 免税**（普票、专票均如此），传入 `1%`/`3%`/`5%` 返回 `40003 普通公司仅支持免税，1%、3%、5% 税率仅科技公司可选`；`1%`/`3%`/`5%` 仅 `sellerCompany=TECH`（科技公司）可选 |
+| `sellerCompany` | String | 否 | `DEFAULT` | 出票主体公司：<br>• `DEFAULT`：普通公司（默认，扣除费率 = 税率 + 普票 3% / 专票 4%）<br>• `TECH`：科技公司（扣除费率 = 税率 + 普票 4% / 专票 5%）<br>*(支持中文别名“普通公司”、“科技公司”)* |
+| `taxRate`    | String | 否 | `EXEMPT` | 税率 / 是否免税（下拉选项）：`EXEMPT` 免税，或 `1%`~`13%` 的整数税率<br>*(支持别名“免税”、`7`/`0.07`/`7%`/全角`％` 等写法；非 1~13 的整数或无法识别返回 `40003`；税率计入扣除费率，见 2.1)*<br>**按「出票主体 + 发票票种」限制可选范围**：<br>• 普通公司（`DEFAULT`）普票：`EXEMPT`、`6%`~`13%`<br>• 普通公司（`DEFAULT`）专票：`6%`~`13%`<br>• 科技公司（`TECH`）普票：`EXEMPT`、`1%`~`5%`<br>• 科技公司（`TECH`）专票：`1%`~`13%`<br>**专票必须传税率**：专票不传或传 `EXEMPT` 返回 `40003 专票必须选择税率，不支持免税`；超出范围返回 `40003`，如 `普通公司普票仅支持免税、6%~13%` |
 | `remark`     | String | 否 | 无 | 发票备注信息，最大 500 字符 |
 
 **请求体示例**：
@@ -396,7 +405,7 @@ stateDiagram-v2
     "sellerCompany": "DEFAULT",
     "taxRate": "EXEMPT",
     "feeRate": 0.0300,
-    "deductedQuota": 1000.00,
+    "deductedQuota": 30.00,
     "remark": "项目一期开发技术服务费",
     "status": "PENDING",
     "submissionType": "API",
@@ -418,7 +427,7 @@ stateDiagram-v2
 
 #### 5.2.2 批量提交开票申请 (最多100条/512KB)
 
-- **接口描述**：单次批量提交多张发票申请。具有**全局原子性**：批次中若任一行字段校验失败或商户总额度不足，**整批全部回滚**，不产生部分写入。
+- **接口描述**：单次批量提交多张发票申请。具有**全局原子性**：批次中若任一行字段校验失败或商户余额不足，**整批全部回滚**，不产生部分写入。
 - **请求方式**：`POST`
 - **请求路径**：`/api/open/v1/invoices/batch`
 - **体积限制**：JSON 请求体大小不能超过 **512KB**（超限返回 `41302`）。
@@ -444,7 +453,7 @@ stateDiagram-v2
 - `invoiceType`（String，可选，默认 `技术服务费`）：开票类型白名单。
 - `invoiceCategory`（String，可选，默认 `NORMAL`）：`NORMAL` 普票 / `VAT_SPECIAL` 专票。
 - `sellerCompany`（String，可选，默认 `DEFAULT`）：`DEFAULT` 普通公司 / `TECH` 科技公司。
-- `taxRate`（String，可选，默认 `EXEMPT`）：税率 / 是否免税，`EXEMPT` 免税 / `1%` / `3%` / `5%`；普通公司（`DEFAULT`）仅支持 `EXEMPT`，`1%`/`3%`/`5%` 仅科技公司（`TECH`）可选。
+- `taxRate`（String，普票可选默认 `EXEMPT`，专票必填）：税率 / 是否免税，`EXEMPT` 免税或 `1%`~`13%` 整数税率；普通公司普票 `EXEMPT`/`6%`~`13%`，普通公司专票 `6%`~`13%`，科技公司普票 `EXEMPT`/`1%`~`5%`，科技公司专票 `1%`~`13%`。
 - `remark`（String，可选）：备注（$\le 500$ 字符）。
 
 > 批量明细**不支持 `outTradeNo`**。请保存成功响应中每行的 `items[].invoiceId`，后续通过「按内部 ID」系列接口（5.2.3 / 5.2.5 / 5.2.7）查询、取消与下载。
@@ -463,7 +472,8 @@ stateDiagram-v2
       "amount": "5000.00",
       "invoiceType": "技术服务费",
       "invoiceCategory": "NORMAL",
-      "sellerCompany": "DEFAULT"
+      "sellerCompany": "DEFAULT",
+      "taxRate": "EXEMPT"
     },
     {
       "rowNumber": 2,
@@ -472,7 +482,8 @@ stateDiagram-v2
       "amount": "2000.00",
       "invoiceType": "计算服务费",
       "invoiceCategory": "VAT_SPECIAL",
-      "sellerCompany": "TECH"
+      "sellerCompany": "TECH",
+      "taxRate": "6%"
     }
   ]
 }
@@ -552,7 +563,7 @@ stateDiagram-v2
     "sellerCompany": "DEFAULT",
     "taxRate": "EXEMPT",
     "feeRate": 0.0300,
-    "deductedQuota": 1000.00,
+    "deductedQuota": 30.00,
     "remark": "项目一期开发技术服务费",
     "status": "COMPLETED",
     "submissionType": "API",
@@ -575,9 +586,9 @@ stateDiagram-v2
 | 字段 | 说明 |
 | :--- | :--- |
 | `specification` / `unit` | 规格型号 / 单位，提交时未填写则为 `null` |
-| `taxRate` | 税率 / 是否免税：`EXEMPT` 免税（默认）/ `1%` / `3%` / `5%`；历史记录统一返回 `EXEMPT` |
-| `feeRate` | 本单执行费率（由 `sellerCompany` + `invoiceCategory` 决定） |
-| `deductedQuota` | 本单实际扣除的额度，取消时按此金额原路退还 |
+| `taxRate` | 税率 / 是否免税：`EXEMPT` 免税或 `1%`~`13%` 整数税率；新增税率字段前的历史记录统一返回 `EXEMPT` |
+| `feeRate` | 本单扣除费率 = 税率 + 加点（由 `sellerCompany` + `invoiceCategory` + `taxRate` 决定），如 `0.0900` 表示 9% |
+| `deductedQuota` | 本单实际扣除金额（元）= 开票金额 × `feeRate`，取消 / 红冲时按此金额原路退还 |
 | `status` | `PENDING` 待开票 / `COMPLETED` 已开票 / `CANCELLED` 已取消 |
 | `submissionType` | 提交渠道，OpenAPI 提交的为 `API` |
 | `redFlushStatus` 等 `redFlush*` | 红冲状态与信息，见 [2.4](#24-线上功能与-openapi-范围说明) |
@@ -588,7 +599,7 @@ stateDiagram-v2
 
 #### 5.2.5 按内部 ID 取消开票申请
 
-- **接口描述**：取消未开出的发票申请。仅允许在发票处于 `PENDING` 状态时调用，取消成功后系统即时退还原路扣除的额度。
+- **接口描述**：取消未开出的发票申请。仅允许在发票处于 `PENDING` 状态时调用，取消成功后系统即时原路退还扣除金额。
 - **请求方式**：`POST`
 - **请求路径**：`/api/open/v1/invoices/{id}/cancel`
 - **响应**：与 [5.2.6](#526-按外部单号-outtradeno-取消开票申请) 相同。非 `PENDING` 状态调用返回 `422`（`42201`）。
@@ -597,7 +608,7 @@ stateDiagram-v2
 
 #### 5.2.6 按外部单号 (outTradeNo) 取消开票申请
 
-- **接口描述**：通过商户订单号取消发票申请，自动退还扣除额度。
+- **接口描述**：通过商户订单号取消发票申请，自动退还扣除金额。
 - **请求方式**：`POST`
 - **请求路径**：`/api/open/v1/invoices/by-out-trade-no/{outTradeNo}/cancel`
 - **路径参数**：`outTradeNo`（商户订单号）
@@ -618,7 +629,7 @@ stateDiagram-v2
     "invoiceCategory": "NORMAL",
     "sellerCompany": "DEFAULT",
     "taxRate": "EXEMPT",
-    "deductedQuota": 1000.00,
+    "deductedQuota": 30.00,
     "status": "CANCELLED",
     "downloadable": false,
     "fileName": null,
@@ -658,7 +669,7 @@ stateDiagram-v2
 
 #### 5.3.1 上传待盖章文件 (Multipart)
 
-- **接口描述**：上传需要物理加盖公章的合同、证明或协议文件。上传成功后系统前置扣减 **10.00 元** 独立盖章额度。
+- **接口描述**：上传需要物理加盖公章的合同、证明或协议文件。上传成功后系统按文件金额从独立盖章钱包前置扣除服务费 = max(¥10, `sealAmount` × 1%)。
 - **请求方式**：`POST`
 - **请求路径**：`/api/open/v1/documents`
 - **Content-Type**：`multipart/form-data`
@@ -667,11 +678,12 @@ stateDiagram-v2
   - `Idempotency-Key`：`string`（**必填**，16~64位唯一键）
 - **请求参数 (Form Data)**：
   - `file`：待盖章文件二进制，文件大小 $\le 50\text{MB}$。
+  - `sealAmount`：**必填**，需盖章文件的金额（元），大于 0，最多 10 位整数和 2 位小数，如 `5000.00`。不传或格式错误返回 `40003`。
 - **扩展名安全黑名单**：
   系统严禁上传以下高危程序与脚本文件（命中将返回 `40007`）：  
   `exe`, `bat`, `sh`, `cmd`, `ps1`, `vbs`, `msi`, `dll`, `com`, `scr`, `jsp`, `jspx`, `php`, `asp`, `aspx`。
 - **文件防重特性**：
-  同一商户使用相同的 `Idempotency-Key` 重复上传内容、大小及 SHA-256 完全一致的文件，系统直接返回首次上传记录，**不重复扣费**。
+  同一商户使用相同的 `Idempotency-Key` 重复上传内容、大小及 SHA-256 完全一致的文件且 `sealAmount` 相同，系统直接返回首次上传记录，**不重复扣费**；文件或 `sealAmount` 不同则返回 `40903`。
 
 **响应示例**：
 ```json
@@ -683,7 +695,8 @@ stateDiagram-v2
     "sourceFileName": "劳动合同及保密协议.pdf",
     "sourceFileSize": 2048560,
     "sourceFileExt": "pdf",
-    "feeAmount": 10.00,
+    "sealAmount": 5000.00,
+    "feeAmount": 50.00,
     "status": "PENDING",
     "rejectReason": null,
     "downloadable": false,
@@ -737,7 +750,7 @@ stateDiagram-v2
 
 #### 5.3.3 撤销待盖章申请 (退还服务费)
 
-- **接口描述**：撤销处于 `PENDING` 状态的盖章申请，系统自动退回已扣除的 10.00 元盖章服务费。
+- **接口描述**：撤销处于 `PENDING` 状态的盖章申请，系统按该工单实际扣除的服务费（`feeAmount`）原样退回。
 - **请求方式**：`POST`
 - **请求路径**：`/api/open/v1/documents/{id}/cancel`
 - **路径参数**：`id`（盖章申请 ID）
@@ -777,6 +790,66 @@ stateDiagram-v2
 - **响应载荷**：盖章交付文件二进制流
 - **失败响应**：返回统一 JSON 错误结构（不是文件），如 `404 / 40401` 文件记录不存在。
 
+### 5.4 接口文档获取
+
+接口有变化时，平台会发布新版本的本文档（OPENAPI.md），并在站内公告中说明变化。网页端可在「我的余额 → OpenAPI 开发者密钥」在线查看、下载与查看历史版本；
+对接程序（包括让 AI 代理读取最新文档）可使用以下两个接口自动获取。建议流程：
+
+1. 定时（如每天一次）调用 **5.4.1** 获取 `version` / `contentSha256`，与本地保存的值比较；
+2. 有变化时调用 **5.4.2** 拉取全文，阅读「更新说明」后升级对接代码；
+3. 拉取全文时带上次响应的 `ETag` 作为 `If-None-Match`，文档未变化返回 `304`，不重复传输。
+
+#### 5.4.1 查询当前文档版本
+
+- **请求方式**：`GET`
+- **请求路径**：`/api/open/v1/docs/version`
+- **请求头**：`X-API-KEY`：`string`（必填）
+
+**响应示例**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "version": "2026.11.26",
+    "summary": "盖章上传接口新增必填参数 sealAmount（文件金额），服务费 = max(¥10, 文件金额 × 1%)",
+    "contentSha256": "9f2c1e...（64 位小写十六进制）",
+    "fileSize": 81234,
+    "publishedAt": "2026-11-26T12:00:00",
+    "downloadPath": "/api/open/v1/docs/openapi.md"
+  },
+  "traceId": "0b7c8c56-3a5e-4c1a-9a63-2d3f3d0c9a11"
+}
+```
+
+- 尚未发布任何文档时返回 HTTP `404`、`code = 40401`。
+
+#### 5.4.2 获取文档全文 (OPENAPI.md)
+
+- **请求方式**：`GET`
+- **请求路径**：`/api/open/v1/docs/openapi.md`
+- **请求头**：
+  - `X-API-KEY`：`string`（必填）
+  - `If-None-Match`：`string`（选填，上次响应的 `ETag`）
+- **成功响应**：HTTP `200`，`Content-Type: text/markdown;charset=UTF-8`，响应体为文档原文。
+- **响应头**：
+  - `ETag`：文档内容 SHA-256（带双引号），与 5.4.1 的 `contentSha256` 一致；
+  - `X-Doc-Version`：当前文档版本号。
+- **未变化**：`If-None-Match` 与当前 `ETag` 相同时返回 HTTP `304`，响应体为空。
+
+```bash
+# 首次拉取并保存 ETag
+curl -sS -D headers.txt -o OPENAPI.md \
+  -H "X-API-KEY: <你的 API Key>" \
+  "https://<域名>/api/open/v1/docs/openapi.md"
+
+# 之后带 If-None-Match，只有文档更新时才下载
+curl -sS -o OPENAPI.md -w "%{http_code}\n" \
+  -H "X-API-KEY: <你的 API Key>" \
+  -H "If-None-Match: \"<上次的 ETag 值>\"" \
+  "https://<域名>/api/open/v1/docs/openapi.md"
+```
+
 ---
 
 ## 6. 多语言对接代码示例
@@ -784,13 +857,13 @@ stateDiagram-v2
 各语言示例统一遵循以下约定，可直接作为生产代码的起点：
 - **Base URL 必须带 `/api`**，API Key 从环境变量读取，不要硬编码。
 - **金额使用字符串或 `BigDecimal`**，不使用浮点数。
-- **提交类接口固定 `outTradeNo` 与 `Idempotency-Key`**：超时后用原值重试，不会重复扣额度。
+- **提交类接口固定 `outTradeNo` 与 `Idempotency-Key`**：超时后用原值重试，不会重复扣费。
 - **遇到 `429` 按 `Retry-After` 等待后重试**，不要立即重放。
 - **下载接口先判断 HTTP 状态码为 `200` 再写文件**：失败时响应体是 JSON 错误信息，不是文件。
 
 | 接口 | Python | Java | Node.js | cURL |
 | :--- | :---: | :---: | :---: | :---: |
-| 查询额度 | ✅ | ✅ | ✅ | ✅ |
+| 查询余额 | ✅ | ✅ | ✅ | ✅ |
 | 单笔开票（含规格型号、单位） | ✅ | ✅ | ✅ | ✅ |
 | 批量开票 | ✅ | ✅ | ✅ | ✅ |
 | 按 ID / 按单号查询 | ✅ | ✅ | ✅ | ✅ |
@@ -879,7 +952,7 @@ class BobapiClient:
                 f.write(chunk)
         return save_path
 
-    # ------------------------------------------------------------------ 额度
+    # ------------------------------------------------------------------ 余额
     def get_quota(self) -> dict:
         return self._call("GET", "/quota")
 
@@ -903,7 +976,7 @@ class BobapiClient:
             "invoiceType": invoice_type,
             "invoiceCategory": invoice_category,
             "sellerCompany": seller_company,
-            "taxRate": tax_rate,             # 税率：EXEMPT 免税（默认）/ 1% / 3% / 5%（普通公司仅支持 EXEMPT）
+            "taxRate": tax_rate,             # 税率：EXEMPT 免税（普票默认）或 1%~13%；按出票主体+票种限制，专票必填
             "remark": remark,
         }
         payload = {k: v for k, v in payload.items() if v is not None}
@@ -917,7 +990,7 @@ class BobapiClient:
             existing = self.find_invoice(out_trade_no)
             if existing is not None:
                 return existing
-            # 上一次没有到达服务端：用原单号、原内容重试（服务端幂等，不会重复扣额度）
+            # 上一次没有到达服务端：用原单号、原内容重试（服务端幂等，不会重复扣费）
             return self._call("POST", "/invoices", json=payload, headers=headers)
 
     def create_invoices_batch(self, items: list, batch_key: str, allow_duplicate: bool = False) -> dict:
@@ -939,7 +1012,7 @@ class BobapiClient:
         return self._call("GET", f"/invoices/{invoice_id}")
 
     def cancel_invoice(self, out_trade_no: str) -> dict:
-        """仅 PENDING 可取消，成功后按 deductedQuota 原路退还额度"""
+        """仅 PENDING 可取消，成功后按 deductedQuota 原路退还扣除金额"""
         return self._call("POST", f"/invoices/by-out-trade-no/{quote(out_trade_no, safe='')}/cancel")
 
     def cancel_invoice_by_id(self, invoice_id: int) -> dict:
@@ -965,11 +1038,13 @@ class BobapiClient:
         return None
 
     # ------------------------------------------------------------------ 盖章
-    def upload_document(self, file_path: Path, idempotency_key: str) -> dict:
-        """上传待盖章文件（扣 10 元）。超时后用同一个 idempotency_key 重传同一文件不会重复扣费"""
+    def upload_document(self, file_path: Path, seal_amount: str, idempotency_key: str) -> dict:
+        """上传待盖章文件，seal_amount 为文件金额（如 "5000.00"），服务费 = max(10, 文件金额 × 1%)。
+        超时后用同一个 idempotency_key 重传同一文件、同一金额不会重复扣费"""
         content = file_path.read_bytes()  # 读入内存，429 重试时可重复发送（单文件 ≤50MB）
         return self._call("POST", "/documents",
                           files={"file": (file_path.name, content)},
+                          data={"sealAmount": seal_amount},
                           headers={"Idempotency-Key": idempotency_key})
 
     def list_documents(self, status: str = "ALL") -> list:
@@ -977,7 +1052,7 @@ class BobapiClient:
         return self._call("GET", "/documents", params={"status": status})
 
     def cancel_document(self, document_id: int) -> dict:
-        """仅 PENDING 可撤销，自动退还 10 元服务费"""
+        """仅 PENDING 可撤销，原样退还该工单扣除的服务费"""
         return self._call("POST", f"/documents/{document_id}/cancel")
 
     def download_document(self, document_id: int, save_path: Path) -> Path:
@@ -986,7 +1061,7 @@ class BobapiClient:
 
 if __name__ == "__main__":
     client = BobapiClient()
-    print("[*] 当前额度：", client.get_quota())
+    print("[*] 当前余额：", client.get_quota())
 
     # 1. 单笔开票（含规格型号、单位）
     order_no = f"MCH{int(time.time())}0001"
@@ -994,7 +1069,7 @@ if __name__ == "__main__":
         order_no, "某某软件研发科技有限公司", Decimal("1000.00"),
         tax_number="91110000XXXXXXXXXX", specification="标准版", unit="项",
         remark="2026年技术服务费结算")
-    print(f"[+] 单笔申请成功：id={invoice['id']}，扣除额度={invoice['deductedQuota']}")
+    print(f"[+] 单笔申请成功：id={invoice['id']}，扣除金额={invoice['deductedQuota']}")
 
     # 2. 批量开票：任一行出错整批回滚，逐行错误在 e.data 中
     try:
@@ -1002,7 +1077,7 @@ if __name__ == "__main__":
             {"rowNumber": 1, "companyName": "甲科技有限公司", "amount": "500.00",
              "specification": "基础版", "unit": "套"},
             {"rowNumber": 2, "companyName": "乙网络技术有限公司", "amount": "1200.00",
-             "invoiceType": "计算服务费", "invoiceCategory": "VAT_SPECIAL"},
+             "invoiceType": "计算服务费", "invoiceCategory": "VAT_SPECIAL", "taxRate": "6%"},  # 专票必须传税率
         ], batch_key=f"batch:{order_no}")
         invoice_ids = [row["invoiceId"] for row in batch["items"]]
         print(f"[+] 批量申请成功：batchId={batch['batchId']}，发票ID={invoice_ids}")
@@ -1019,7 +1094,7 @@ if __name__ == "__main__":
     print("[+] 发票已保存：" if saved else "[-] 未拿到发票文件", saved or "")
 
     # 4. 盖章：上传 → 查询 → 下载
-    doc = client.upload_document(Path("./contract.pdf"), idempotency_key=f"seal:{order_no}")
+    doc = client.upload_document(Path("./contract.pdf"), seal_amount="5000.00", idempotency_key=f"seal:{order_no}")
     print(f"[+] 盖章申请已提交：id={doc['id']}，状态={doc['status']}")
     for d in client.list_documents("COMPLETED"):
         if d["downloadable"]:
@@ -1062,10 +1137,11 @@ public class BobapiClient {
 
     /** 单笔开票请求；null 字段不序列化。amount 用 BigDecimal，禁止 double */
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    /** taxRate：EXEMPT 免税（普票默认）或 1%~13%；按出票主体 + 票种限制，专票必填 */
     public record InvoiceRequest(
             String outTradeNo, String companyName, String taxNumber,
             String specification, String unit, BigDecimal amount,
-            String invoiceType, String invoiceCategory, String sellerCompany, String remark) {
+            String invoiceType, String invoiceCategory, String sellerCompany, String taxRate, String remark) {
     }
 
     /** 批量开票明细；amount 为字符串，如 "1500.00" */
@@ -1073,7 +1149,7 @@ public class BobapiClient {
     public record BatchItem(
             Integer rowNumber, String companyName, String taxNumber,
             String specification, String unit, String amount,
-            String invoiceType, String invoiceCategory, String sellerCompany, String remark) {
+            String invoiceType, String invoiceCategory, String sellerCompany, String taxRate, String remark) {
     }
 
     public static class BobapiException extends RuntimeException {
@@ -1161,13 +1237,13 @@ public class BobapiClient {
         return savePath;
     }
 
-    // ------------------------------------------------------------------ 额度
+    // ------------------------------------------------------------------ 余额
     public JsonNode getQuota() throws IOException, InterruptedException {
         return call(request("/quota").GET().build());
     }
 
     // ------------------------------------------------------------------ 发票
-    /** 单笔开票；超时后先按原单号查询，查不到再用原内容重试，不会重复扣额度 */
+    /** 单笔开票；超时后先按原单号查询，查不到再用原内容重试，不会重复扣费 */
     public JsonNode createInvoice(InvoiceRequest req) throws IOException, InterruptedException {
         String idempotencyKey = "invoice:" + req.outTradeNo(); // 须匹配 ^[A-Za-z0-9._:-]{16,64}$
         try {
@@ -1216,11 +1292,13 @@ public class BobapiClient {
     }
 
     // ------------------------------------------------------------------ 盖章
-    /** 上传待盖章文件（multipart/form-data，字段名 file） */
-    public JsonNode uploadDocument(Path file, String idempotencyKey) throws IOException, InterruptedException {
+    /** 上传待盖章文件（multipart/form-data，字段 file + 必填 sealAmount 文件金额，如 "5000.00"） */
+    public JsonNode uploadDocument(Path file, String sealAmount, String idempotencyKey) throws IOException, InterruptedException {
         String boundary = "----bobapi" + UUID.randomUUID().toString().replace("-", "");
         String fileName = file.getFileName().toString().replace("\"", "");
         byte[] head = ("--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"sealAmount\"\r\n\r\n" + sealAmount + "\r\n"
+                + "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n"
                 + "Content-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8);
         byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
@@ -1252,21 +1330,21 @@ public class BobapiClient {
                 System.getenv().getOrDefault("BOBAPI_BASE_URL", "https://your-domain.com/api"),
                 System.getenv("BOBAPI_API_KEY"));
 
-        System.out.println("当前额度：" + client.getQuota().path("balance").decimalValue());
+        System.out.println("当前余额：" + client.getQuota().path("balance").decimalValue());
 
         String orderNo = "JAVA" + System.currentTimeMillis();
         JsonNode invoice = client.createInvoice(new InvoiceRequest(
                 orderNo, "上海某某科技有限公司", "91310000XXXXXXXXXX",
                 "标准版", "项", new BigDecimal("1888.88"),
-                "技术服务费", "NORMAL", "DEFAULT", "API 对接测试"));
+                "技术服务费", "NORMAL", "DEFAULT", "EXEMPT", "API 对接测试"));
         System.out.println("申请成功：id=" + invoice.path("id").asLong()
-                + "，扣除额度=" + invoice.path("deductedQuota").decimalValue());
+                + "，扣除金额=" + invoice.path("deductedQuota").decimalValue());
 
         try {
             JsonNode batch = client.createInvoicesBatch(List.of(
-                    new BatchItem(1, "甲科技有限公司", null, "基础版", "套", "500.00", null, null, null, null),
+                    new BatchItem(1, "甲科技有限公司", null, "基础版", "套", "500.00", null, null, null, null, null),
                     new BatchItem(2, "乙网络技术有限公司", null, null, null, "1200.00",
-                            "计算服务费", "VAT_SPECIAL", null, null)
+                            "计算服务费", "VAT_SPECIAL", null, "6%", null) // 专票必须传税率
             ), "batch:" + orderNo, false);
             System.out.println("批量成功：batchId=" + batch.path("batchId").asLong());
         } catch (BobapiException e) {
@@ -1344,7 +1422,7 @@ const enc = encodeURIComponent;
 const bobapi = {
   getQuota: () => call(api.get('/quota')),
 
-  /** 单笔开票；超时后先按原单号查询，查不到再原样重试，不会重复扣额度 */
+  /** 单笔开票；超时后先按原单号查询，查不到再原样重试，不会重复扣费 */
   async createInvoice(invoice) {
     // 幂等键须匹配 ^[A-Za-z0-9._:-]{16,64}$
     const headers = { 'Idempotency-Key': `invoice:${invoice.outTradeNo}` };
@@ -1392,9 +1470,10 @@ const bobapi = {
     bobapi.download(`/invoices/by-out-trade-no/${enc(outTradeNo)}/download`, savePath),
 
   /** 上传待盖章文件：用 Buffer 构造表单，429 重试时可重复发送 */
-  async uploadDocument(filePath, idempotencyKey) {
+  async uploadDocument(filePath, sealAmount, idempotencyKey) {
     const form = new FormData();
     form.append('file', await fs.readFile(filePath), path.basename(filePath));
+    form.append('sealAmount', String(sealAmount)); // 必填：文件金额（元），服务费 = max(10, 文件金额 × 1%)
     return call(api.post('/documents', form.getBuffer(), {
       headers: { ...form.getHeaders(), 'Idempotency-Key': idempotencyKey },
       maxBodyLength: 60 * 1024 * 1024,
@@ -1406,7 +1485,7 @@ const bobapi = {
 };
 
 async function main() {
-  console.log('当前额度:', await bobapi.getQuota());
+  console.log('当前余额:', await bobapi.getQuota());
 
   const outTradeNo = `NODE${Date.now()}`;
   const invoice = await bobapi.createInvoice({
@@ -1419,15 +1498,15 @@ async function main() {
     invoiceType: '技术服务费',
     invoiceCategory: 'NORMAL',
     sellerCompany: 'DEFAULT',
-    taxRate: 'EXEMPT',         // 税率：EXEMPT 免税（默认）/ 1% / 3% / 5%（普通公司仅支持 EXEMPT）
+    taxRate: 'EXEMPT',         // 税率：EXEMPT 免税（普票默认）或 1%~13%；按出票主体+票种限制，专票必填
     remark: 'API 对接测试发票',
   });
-  console.log(`申请成功: id=${invoice.id}, 扣除额度=${invoice.deductedQuota}`);
+  console.log(`申请成功: id=${invoice.id}, 扣除金额=${invoice.deductedQuota}`);
 
   try {
     const batch = await bobapi.createInvoicesBatch([
       { rowNumber: 1, companyName: '甲科技有限公司', amount: '500.00', specification: '基础版', unit: '套' },
-      { rowNumber: 2, companyName: '乙网络技术有限公司', amount: '1200.00', invoiceCategory: 'VAT_SPECIAL' },
+      { rowNumber: 2, companyName: '乙网络技术有限公司', amount: '1200.00', invoiceCategory: 'VAT_SPECIAL', taxRate: '6%' }, // 专票必须传税率
     ], `batch:${outTradeNo}`);
     console.log('批量成功:', batch.items.map((row) => row.invoiceId));
   } catch (err) {
@@ -1438,7 +1517,7 @@ async function main() {
     }
   }
 
-  const doc = await bobapi.uploadDocument('./contract.pdf', `seal:${outTradeNo}`);
+  const doc = await bobapi.uploadDocument('./contract.pdf', '5000.00', `seal:${outTradeNo}`);
   console.log(`盖章申请已提交: id=${doc.id}, 状态=${doc.status}`);
 }
 
@@ -1459,7 +1538,7 @@ BASE="https://your-domain.com/api/open/v1"
 KEY="your-actual-api-key"
 ```
 
-#### 1. 查询发票额度
+#### 1. 查询发票余额
 ```bash
 curl -X GET "$BASE/quota" -H "X-API-KEY: $KEY"
 ```
@@ -1493,7 +1572,7 @@ curl -X POST "$BASE/invoices/batch" \
        "duplicateInvoiceRequest": false,
        "items": [
          { "rowNumber": 1, "companyName": "甲科技有限公司", "amount": "500.00", "specification": "基础版", "unit": "套" },
-         { "rowNumber": 2, "companyName": "乙网络技术有限公司", "amount": "1200.00", "invoiceCategory": "VAT_SPECIAL" }
+         { "rowNumber": 2, "companyName": "乙网络技术有限公司", "amount": "1200.00", "invoiceCategory": "VAT_SPECIAL", "taxRate": "6%" }
        ]
      }'
 ```
@@ -1558,11 +1637,11 @@ curl --fail -o sealed_56.pdf "$BASE/documents/56/download" -H "X-API-KEY: $KEY"
   2. 确认登录 Web 控制台查看此 Key 是否处于开启状态。
   3. 确认请求 URL 是否以 `/api/open/` 开头。若使用 API Key 访问站内接口（如 `/api/invoices`），系统会主动拒绝并返回 401。
 
-### Q2: 提示 `40002 额度不足`？
-- **普通开票额度不足**：商户可用开票余额小于本次开票所需扣减的额度。
-  - 请注意专票扣减倍率：普通主体专票按 **3 倍** 扣额，科技主体专票按 **10/3 倍** 扣额。
-  - 处理方式：请在 Web 界面【额度充值】提交充值申请并完成对公转账，管理员审核通过后额度将自动入账。
-- **盖章额度不足**：盖章业务扣除独立的盖章额度（10 元/次），需单独申请充值盖章额度。
+### Q2: 提示 `40002 余额不足`？
+- **开票余额不足**：商户余额小于本次开票的扣除金额（开票金额 × 扣除费率）。
+  - 扣除费率 = 税率（免税按 0%）+ 加点：普通公司普票 +3%、普通公司专票 +4%、科技公司普票 +4%、科技公司专票 +5%（详见 2.1）。
+  - 处理方式：请在 Web 界面【我的余额】提交充值申请并完成对公转账，管理员审核通过后按 1:1 自动入账。
+- **盖章额度不足**：盖章业务扣除独立的盖章钱包，服务费 = max(¥10, 文件金额 × 1%)，需单独申请充值盖章额度。
 
 ### Q3: 提示 `40003 开票类型必须为：技术服务费、AI订阅服务费...`？
 - 系统服务端对 `invoiceType` 设有严格白名单校验，必须为以下八种之一（完全匹配）：
@@ -1595,7 +1674,7 @@ curl --fail -o sealed_56.pdf "$BASE/documents/56/download" -H "X-API-KEY: $KEY"
 - 如果是网络重试，请确保重试报文与首次完全一致；如果确实是一笔新申请，请使用新的 `outTradeNo` 与新的幂等键。
 
 ### Q9: 规格型号 / 单位填错了，能通过接口修改吗？
-- OpenAPI 不提供修改接口。若发票仍为 `PENDING`，请先调用取消接口（额度原路退还），再使用**新的 `outTradeNo`** 重新提交；若已开票，请在 Web 界面发起红冲。
+- OpenAPI 不提供修改接口。若发票仍为 `PENDING`，请先调用取消接口（扣除金额原路退还），再使用**新的 `outTradeNo`** 重新提交；若已开票，请在 Web 界面发起红冲。
 
 ### Q10: 批量提交的发票如何查询状态？
 - 批量明细没有 `outTradeNo`，请保存批量成功响应中的 `items[].invoiceId`，再调用 `GET /api/open/v1/invoices/{id}` 查询。

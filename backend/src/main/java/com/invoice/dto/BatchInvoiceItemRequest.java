@@ -48,7 +48,7 @@ public class BatchInvoiceItemRequest {
     private String sellerCompany = "DEFAULT";
 
     /**
-     * 税率 / 是否免税：EXEMPT-免税（默认），1%，3%，5%
+     * 税率 / 是否免税：EXEMPT-免税（普票默认）或 1%~13% 整数税率；可选范围按出票主体+票种限制，专票必须选择税率
      */
     private String taxRate;
 

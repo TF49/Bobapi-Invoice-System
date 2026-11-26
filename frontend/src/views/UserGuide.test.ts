@@ -54,10 +54,10 @@ describe('UserGuide View', () => {
   it('renders page layout with hero section and guide content', async () => {
     const w = await mountPage()
     expect(w.text()).toContain('系统操作指引与帮助中心')
-    expect(w.text()).toContain('前往额度充值')
+    expect(w.text()).toContain('前往余额充值')
     expect(w.text()).toContain('前往文件盖章')
     expect(w.text()).toContain('前往发票申请')
-    expect(w.text()).toContain('额度申请指引')
+    expect(w.text()).toContain('余额充值指引')
   })
 
   it('navigates to pages when clicking shortcuts', async () => {

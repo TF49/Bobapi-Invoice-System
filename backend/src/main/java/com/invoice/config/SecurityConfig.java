@@ -65,6 +65,7 @@ public class SecurityConfig {
                 .requestMatchers("/users/admin/**").hasRole("ADMIN")
                 .requestMatchers("/recharge-requests/admin/**").hasRole("ADMIN")
                 .requestMatchers("/announcements/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api-docs/admin/**").hasRole("ADMIN")
                 .requestMatchers("/open/**").authenticated()
                 .anyRequest().authenticated()
             )

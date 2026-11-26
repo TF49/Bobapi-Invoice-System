@@ -133,6 +133,41 @@ export interface SellerCategoryStat {
   unsettledAmount?: number
 }
 
+/** 开票税率分布（出票主体 × 票种 × 税率，已开票且未红冲） */
+export interface TaxRateStat {
+  sellerCompany: string
+  invoiceCategory: string
+  taxRate: string
+  count: number
+  amount: number
+  deductedAmount: number
+  avgFeeRate: number
+}
+
+/** 盖章业务统计；有效工单 = 待盖章 + 已交付 */
+export interface SealServiceStat {
+  totalCount: number
+  pendingCount: number
+  completedCount: number
+  rejectedCount: number
+  cancelledCount: number
+  sealAmountTotal: number
+  feeIncome: number
+  minFeeCount: number
+  rateFeeCount: number
+  legacyCount: number
+}
+
+/** 扣费收入汇总：开票扣费 + 盖章服务费 */
+export interface FeeIncomeStat {
+  invoiceFeeIncome: number
+  invoiceAmount: number
+  invoiceCount: number
+  effectiveFeeRate: number
+  sealFeeIncome: number
+  totalIncome: number
+}
+
 export interface DashboardStats {
   totalInvoices: number
   pendingInvoices: number
@@ -155,6 +190,9 @@ export interface DashboardStats {
   fundFlowStats?: FundFlowStat
   settlementTrends?: SettlementTrendStat[]
   sellerCategoryStats?: SellerCategoryStat[]
+  taxRateStats?: TaxRateStat[]
+  sealServiceStats?: SealServiceStat
+  feeIncomeStats?: FeeIncomeStat
 }
 
 export const dashboardApi = {

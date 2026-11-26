@@ -10,7 +10,7 @@
           @click="scrollToSection('quota')"
         >
           <el-icon><Wallet /></el-icon>
-          <span>1. 额度申请</span>
+          <span>1. 余额充值</span>
         </button>
         <button
           type="button"
@@ -48,13 +48,13 @@
 
     <!-- 整个内容流（单页自然顺畅上下滑动） -->
     <div class="guide-scroll-body">
-      <!-- 模块 1：额度申请 -->
+      <!-- 模块 1：余额充值 -->
       <section id="guide-section-quota" class="compact-section">
         <div class="section-title-row">
           <span class="section-index">01</span>
           <div>
-            <h3>额度申请指引</h3>
-            <p>1 元额度 = 1 元开票面额，按 3% 手续费充值换算</p>
+            <h3>余额充值指引</h3>
+            <p>充值 1:1 到账，开票时按「开票金额 × 扣除费率」从余额扣费</p>
           </div>
           <el-button
             size="small"
@@ -70,12 +70,12 @@
         <!-- 极简计算公式横条 -->
         <div class="mini-rule-bar">
           <div class="rule-calc">
-            <span class="rule-label">手续费率 <strong>3%</strong></span>
+            <span class="rule-label">到账比例 <strong>1 : 1</strong></span>
             <span class="calc-arrow">➔</span>
-            <span class="rule-formula">到账额度 = 支付手续费 ÷ 3%</span>
+            <span class="rule-formula">扣除金额 = 开票金额 × (税率 + 加点)</span>
           </div>
           <div class="rule-demo">
-            <span>示例：付 <strong>¥30</strong> 手续费 ➔ 得 <strong>¥1,000</strong> 额度</span>
+            <span>示例：充 <strong>¥30</strong> 到账 <strong>¥30</strong>；普通公司普票免税开 ¥1,000，扣 ¥1,000 × 3% = <strong>¥30</strong></span>
           </div>
         </div>
 
@@ -85,7 +85,7 @@
             <div class="step-circle">1</div>
             <div class="step-detail">
               <strong>进入充值</strong>
-              <span>在「我的额度」页面点击「快速充值」按钮</span>
+              <span>在「我的余额」页面点击「快速充值」按钮</span>
             </div>
           </div>
 
@@ -93,7 +93,7 @@
             <div class="step-circle">2</div>
             <div class="step-detail">
               <strong>输入手续费</strong>
-              <span>输入支付金额，系统实时显示预计到账额度</span>
+              <span>输入支付金额，系统实时显示预计到账余额</span>
             </div>
           </div>
 
@@ -109,7 +109,7 @@
             <div class="step-circle">4</div>
             <div class="step-detail">
               <strong>上传提交</strong>
-              <span>上传回执截图提交，管理员对账后额度自动到账</span>
+              <span>上传回执截图提交，管理员对账后余额自动到账</span>
             </div>
           </div>
         </div>
@@ -130,7 +130,7 @@
           <span class="section-index">02</span>
           <div>
             <h3>发票申请指引</h3>
-            <p>开票金额须 ≤ 可用额度，支持单张、AI 填单与批量导入</p>
+            <p>余额须足够支付扣除金额（加点：普通普票 3%、普通专票 4%、科技普票 4%、科技专票 5%），支持单张、AI 填单与批量导入</p>
           </div>
           <el-button
             size="small"
@@ -177,7 +177,7 @@
           <span class="flow-connect">➔</span>
           <div class="flow-node warning">
             <el-icon><RefreshLeft /></el-icon>
-            <span>3. 错票申请红冲 (额度退回)</span>
+            <span>3. 错票申请红冲 (扣费退回)</span>
           </div>
         </div>
       </section>
@@ -191,7 +191,7 @@
           <span class="section-index">03</span>
           <div>
             <h3>证明文件盖章指引</h3>
-            <p>需加盖公章的各类证明文件，极简直传，发票方盖章交付</p>
+            <p>填写文件金额后上传需加盖公章的证明文件，发票方盖章交付</p>
           </div>
           <el-button
             size="small"
@@ -206,12 +206,12 @@
         <!-- 极简计费与规则横条 -->
         <div class="mini-rule-bar">
           <div class="rule-calc">
-            <span class="rule-label">服务费 <strong>¥10.00 / 次</strong></span>
+            <span class="rule-label">服务费 <strong>起步 ¥10.00</strong></span>
             <span class="calc-arrow">➔</span>
-            <span class="rule-formula">独立盖章钱包扣费 · 1:1 转账充值</span>
+            <span class="rule-formula">服务费 = max(¥10, 文件金额 × 1%)</span>
           </div>
           <div class="rule-demo">
-            <span>规则：<strong>无需表单直接上传原件</strong> · 撤销或驳回全额自动退款</span>
+            <span>示例：文件金额 ¥800 扣 ¥10；¥5,000 扣 <strong>¥50</strong> · 撤销或驳回全额自动退款</span>
           </div>
         </div>
 
@@ -220,8 +220,8 @@
           <div class="step-line-item">
             <div class="step-circle">1</div>
             <div class="step-detail">
-              <strong>极简称心上传</strong>
-              <span>待盖章文件格式完全不限（PDF/Word/Excel/图片均可），无需任何表单直接拖拽提交</span>
+              <strong>填写金额并上传</strong>
+              <span>先填写需盖章文件的金额，再上传原件；文件格式完全不限（PDF/Word/Excel/图片均可）</span>
             </div>
           </div>
 
@@ -245,7 +245,7 @@
         <!-- 凭证精简提示 -->
         <div class="micro-note-box">
           <el-icon><InfoFilled /></el-icon>
-          <span>额度保障：每次上传前先从独立盖章钱包扣除 10 元；若您主动撤销或被发票方驳回，款项<strong>全额原路秒级退还</strong>。</span>
+          <span>费用保障：每次上传前按文件金额从独立盖章钱包扣除服务费（起步 ¥10）；若您主动撤销或被发票方驳回，款项<strong>全额原路秒级退还</strong>。</span>
         </div>
       </section>
 
@@ -266,10 +266,10 @@
           <div class="faq-mini-item">
             <div class="faq-q">
               <span class="q-tag">Q</span>
-              <strong>证明文件盖章如何收费？发票额度和盖章额度通用吗？</strong>
+              <strong>证明文件盖章如何收费？发票余额和盖章钱包通用吗？</strong>
             </div>
             <div class="faq-a">
-              每次盖章固定收费 <strong>10.00 元</strong>。盖章费用与发票额度相互独立，采用专用盖章钱包。充值时转账金额 <strong>1:1 入账</strong>，不收取额外手续费。
+              按文件金额分档收费：文件金额不足 ¥1,000 统一收取 <strong>¥10.00</strong>，¥1,000 及以上按文件金额的 <strong>1%</strong> 收取（如 ¥5,000 收 ¥50）。盖章费用与发票余额相互独立，采用专用盖章钱包。充值时转账金额 <strong>1:1 入账</strong>，不收取额外手续费。
             </div>
           </div>
 
@@ -289,13 +289,13 @@
               <strong>申请盖章后如果驳回或取消，费用会退吗？</strong>
             </div>
             <div class="faq-a">
-              会的。如果用户主动撤销待盖章工单，或者发票方因材料不合规驳回工单，扣除的 10 元服务费将<strong>全额自动退回</strong>至您的盖章钱包。
+              会的。如果用户主动撤销待盖章工单，或者发票方因材料不合规驳回工单，开票时扣除的服务费将<strong>全额自动退回</strong>至您的盖章钱包。
             </div>
           </div>
           <div class="faq-mini-item">
             <div class="faq-q">
               <span class="q-tag">Q</span>
-              <strong>额度充值后多久到账？</strong>
+              <strong>充值后多久到账？</strong>
             </div>
             <div class="faq-a">
               工作时间（9:00 - 18:00）提交通常在 <strong>15 ~ 30 分钟</strong>内审核入账；非工作时间次日优先处理。
@@ -305,10 +305,10 @@
           <div class="faq-mini-item">
             <div class="faq-q">
               <span class="q-tag">Q</span>
-              <strong>提示“可用额度不足”怎么办？</strong>
+              <strong>提示“余额不足”怎么办？</strong>
             </div>
             <div class="faq-a">
-              开票金额不能超过账户可用额度。请先前往「我的额度」页面充值手续费（按 3% 折算额度），审核通过后再开票。
+              开票时扣除金额 = 开票金额 × 扣除费率（税率 + 加点），余额不足以支付时无法提交。请先前往「我的余额」页面充值（1:1 到账），审核通过后再开票。
             </div>
           </div>
 
@@ -318,7 +318,7 @@
               <strong>开票信息填错了如何处理？</strong>
             </div>
             <div class="faq-a">
-              在已开票列表中找到对应记录，点击<strong>「申请红冲」</strong>。开票员在税务系统作废后，扣减的额度将<strong>全额自动退还</strong>。
+              在已开票列表中找到对应记录，点击<strong>「申请红冲」</strong>。开票员在税务系统作废后，开票时扣除的金额将<strong>全额自动退还</strong>到余额。
             </div>
           </div>
         </div>

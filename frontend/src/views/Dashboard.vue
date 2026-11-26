@@ -10,7 +10,7 @@
             <span class="live-dot"></span>
             <span>实时数据看板</span>
           </div>
-          <span class="toolbar-hint">汇总系统发票申请、开票走势、类目分布、资金额度与履约时效全景分析</span>
+          <span class="toolbar-hint">汇总系统发票申请、开票走势、类目分布、余额收支与履约时效全景分析</span>
         </div>
 
         <div class="toolbar-right">
@@ -127,12 +127,12 @@
           </div>
         </SpotlightCard>
 
-        <!-- 5. 平台资金额度池 -->
+        <!-- 5. 平台用户余额池（人民币计价，充值 1:1） -->
         <SpotlightCard class="stat-card stat-card-quota stat-card-featured">
           <div class="stat-card-content">
             <span class="stat-icon cyan"><Money /></span>
             <div class="stat-copy">
-              <span class="stat-label">用户额度总余额</span>
+              <span class="stat-label">用户余额总额</span>
               <strong class="stat-value">
                 <CountUp :value="stats?.quotaPoolStats?.totalBalance || 0" :decimals="2" prefix="¥" />
               </strong>
@@ -348,9 +348,9 @@
           </el-col>
         </el-row>
 
-        <!-- ROW 3: 平台资金与额度流动走势 (NEW) + 企业抬头开票排行 TOP 10 -->
+        <!-- ROW 3: 平台余额收支走势 + 企业抬头开票排行 TOP 10 -->
         <el-row :gutter="20" class="charts-row">
-          <!-- 5. 平台资金与额度流动走势 -->
+          <!-- 5. 平台余额收支走势 -->
           <el-col :xs="24" :lg="12">
             <el-card class="chart-card">
               <template #header>
@@ -358,7 +358,7 @@
                   <div class="header-title">
                     <span class="header-icon"><Coin /></span>
                     <div>
-                      <h3 class="title-text">资金与额度收支流水流动</h3>
+                      <h3 class="title-text">余额收支流水</h3>
                       <p class="subtitle-text">近 30 天用户充值入账与发票消费扣减每日双向对比</p>
                     </div>
                   </div>
@@ -406,6 +406,9 @@
             </el-card>
           </el-col>
         </el-row>
+
+        <!-- ROW 3.5: 扣费收入汇总 + 盖章业务统计 + 开票税率分布 -->
+        <FeeInsightsPanel :stats="stats" />
 
         <!-- ROW 4: 用户发票分布与贡献 + 发票金额区间画像 -->
         <el-row :gutter="20" class="charts-row">
@@ -551,11 +554,11 @@
                 </div>
               </div>
 
-              <!-- 四大出票通道已开额度明细（供结款核对参考） -->
+              <!-- 四大出票通道已开票面金额明细（供结款核对参考） -->
               <div class="settlement-channel-matrix">
                 <div class="matrix-header">
-                  <span class="matrix-title">出票主体与票种已开额度明细 (上游结款依据)</span>
-                  <span class="matrix-hint">按出票主体公司与发票票种分类统计的已开具票面金额与参考费率</span>
+                  <span class="matrix-title">出票主体与票种已开票面明细 (上游结款依据)</span>
+                  <span class="matrix-hint">按出票主体公司与发票票种分类统计的已开具票面金额、实际扣款与平均扣除费率（扣除费率 = 税率 + 加点）</span>
                 </div>
                 <div class="channel-card-grid">
                   <div
@@ -573,14 +576,14 @@
                       </div>
                       <div class="subcard-right-group">
                         <el-tag size="small" effect="plain" class="rate-badge">
-                          费率 {{ (item.feeRate * 100).toFixed(0) }}%
+                          平均扣除费率 {{ (item.feeRate * 100).toFixed(1).replace(/\.0$/, '') }}%
                         </el-tag>
                         <el-button
                           type="primary"
                           link
                           size="small"
                           class="channel-settle-btn"
-                          title="针对该通道已开额度发起结算"
+                          title="针对该通道已开票面金额发起结算"
                           @click.stop="triggerChannelSettlement(item)"
                         >
                           结算
@@ -598,8 +601,8 @@
                       <span class="meta-dot">/</span>
                       <span class="meta-cell">占比: <b>{{ Number(item.amountRatio || 0).toFixed(1) }}%</b></span>
                       <span class="meta-dot">/</span>
-                      <span class="meta-cell" :title="'扣除额度: ¥' + formatMoney(item.deductedQuota)">
-                        扣额: <b>¥{{ formatMoney(item.deductedQuota) }}</b>
+                      <span class="meta-cell" :title="'扣除金额: ¥' + formatMoney(item.deductedQuota)">
+                        扣款: <b>¥{{ formatMoney(item.deductedQuota) }}</b>
                       </span>
                     </div>
 
@@ -774,6 +777,7 @@ import {
 import { storeToRefs } from 'pinia'
 import { useDashboardStore } from '@/stores/dashboard'
 import { useUserStore } from '@/stores/user'
+import FeeInsightsPanel from '@/components/dashboard/FeeInsightsPanel.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import SpotlightCard from '@/components/bits/SpotlightCard.vue'
 import AnimatedContent from '@/components/bits/AnimatedContent.vue'
@@ -980,7 +984,7 @@ const settlementProgressRate = computed(() => {
   return rate.toFixed(1)
 })
 
-// 供应商四大出票通道已开额度细分统计列表（普通公司普票/专票、科技公司普票/专票）
+// 供应商四大出票通道已开票面细分统计列表（普通公司普票/专票、科技公司普票/专票）
 const sellerCategoryStatsList = computed(() => {
   const list = stats.value?.sellerCategoryStats
   if (list && list.length > 0) {
@@ -1010,7 +1014,7 @@ const sellerCategoryStatsList = computed(() => {
       completedAmount: 0,
       completedCount: 0,
       deductedQuota: 0,
-      feeRate: 0.09,
+      feeRate: 0.04,
       amountRatio: 0
     },
     {
@@ -1036,7 +1040,7 @@ const sellerCategoryStatsList = computed(() => {
       completedAmount: 0,
       completedCount: 0,
       deductedQuota: 0,
-      feeRate: 0.1,
+      feeRate: 0.05,
       amountRatio: 0
     }
   ]
@@ -2061,7 +2065,7 @@ function initFulfillmentChart() {
   fulfillmentChart.setOption(option, true)
 }
 
-// 9. 初始化平台资金与额度流动走势图 (NEW: 充值入账 vs 发票扣减双向收支柱状图)
+// 9. 初始化平台余额收支走势图（充值入账 vs 开票扣费双向收支柱状图，单位：元）
 function initFundFlowChart() {
   if (!fundFlowChartRef.value || !stats.value) return
   if (!fundFlowChart) {
@@ -2096,7 +2100,7 @@ function initFundFlowChart() {
         return `
           <div style="font-weight: 600; margin-bottom: 4px;">📅 日期: ${dateStr}</div>
           <div style="color: #12715b;">充值入账: <b>+¥${formatMoney(item?.rechargeAmount || 0)}</b></div>
-          <div style="color: #e76f51;">开票扣减: <b>-¥${formatMoney(item?.deductAmount || 0)}</b></div>
+          <div style="color: #e76f51;">开票扣费: <b>-¥${formatMoney(item?.deductAmount || 0)}</b></div>
           <div style="color: #20252b; margin-top: 2px; border-top: 1px dashed #eee; padding-top: 2px;">
             净资金流动: <b>¥${formatMoney(item?.netAmount || 0)}</b>
           </div>
@@ -2864,7 +2868,7 @@ onBeforeUnmount(() => {
   font-size: 14px;
 }
 
-/* 供应商四大出票通道已开额度明细矩阵 */
+/* 供应商四大出票通道已开票面明细矩阵 */
 .settlement-channel-matrix {
   margin-bottom: 20px;
   background: #fbfdfc;

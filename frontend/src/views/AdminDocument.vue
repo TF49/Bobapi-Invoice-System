@@ -113,9 +113,19 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="服务费" width="95" align="center">
+          <el-table-column label="文件金额" width="130" align="right">
             <template #default="{ row }">
-              <span class="fee-tag">¥{{ Number(row.feeAmount || 10).toFixed(2) }}</span>
+              <span v-if="row.sealAmount != null" class="seal-amount-text">¥{{ Number(row.sealAmount).toFixed(2) }}</span>
+              <span v-else class="seal-amount-text is-legacy" title="规则调整前提交的记录未填写文件金额">—</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="服务费" width="105" align="center">
+            <template #default="{ row }">
+              <span
+                class="fee-tag"
+                :title="row.sealAmount != null ? describeSealFee(Number(row.sealAmount)) : '规则调整前的固定服务费'"
+              >¥{{ Number(row.feeAmount || 10).toFixed(2) }}</span>
             </template>
           </el-table-column>
 
@@ -307,7 +317,7 @@
           style="margin-bottom: 16px;"
         >
           <template #title>
-            <span>驳回后，系统将<strong>自动把 10.00 元服务费原路退回</strong>该用户的盖章钱包。</span>
+            <span>驳回后，系统将<strong>自动把 ¥{{ Number(currentDoc?.feeAmount || 10).toFixed(2) }} 服务费原路退回</strong>该用户的盖章钱包。</span>
           </template>
         </el-alert>
 
@@ -360,6 +370,7 @@ import {
 } from '@element-plus/icons-vue'
 import AppHeader from '@/components/AppHeader.vue'
 import { sealDocumentApi, type SealDocument } from '@/api/sealDocument'
+import { describeSealFee } from '@/utils/sealFee'
 import { saveBlobResponse } from '@/utils/download'
 
 const documents = ref<SealDocument[]>([])
@@ -511,8 +522,9 @@ const handleConfirmReject = async () => {
   if (!currentDoc.value || !rejectReason.value.trim()) return
   isRejecting.value = true
   try {
+    const refund = Number(currentDoc.value.feeAmount || 10).toFixed(2)
     await sealDocumentApi.rejectDocument(currentDoc.value.id, rejectReason.value.trim())
-    ElMessage.success('工单已驳回，10 元服务费已自动退回用户钱包')
+    ElMessage.success(`工单已驳回，¥${refund} 服务费已自动退回用户钱包`)
     showRejectDialog.value = false
     await fetchDocuments()
     broadcastDocEvent('document-rejected')
@@ -829,5 +841,13 @@ onBeforeUnmount(() => {
   .stat-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.seal-amount-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.seal-amount-text.is-legacy {
+  color: var(--el-text-color-placeholder);
 }
 </style>

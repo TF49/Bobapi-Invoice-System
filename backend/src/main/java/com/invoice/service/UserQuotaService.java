@@ -288,7 +288,7 @@ public class UserQuotaService {
         BigDecimal balanceBefore = quota.getBalance();
         
         if (balanceBefore.compareTo(amount) < 0) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, 40002, "额度不足，当前余额：" + balanceBefore + "，需要：" + amount);
+            throw new BusinessException(HttpStatus.BAD_REQUEST, 40002, "余额不足，当前余额：¥" + balanceBefore + "，本次需扣除：¥" + amount);
         }
         
         BigDecimal balanceAfter = balanceBefore.subtract(amount);
@@ -327,7 +327,7 @@ public class UserQuotaService {
         BigDecimal balanceBefore = quota.getBalance();
 
         if (balanceBefore.compareTo(totalAmount) < 0) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, 40002, "额度不足，当前余额：" + balanceBefore + "，需要：" + totalAmount);
+            throw new BusinessException(HttpStatus.BAD_REQUEST, 40002, "余额不足，当前余额：¥" + balanceBefore + "，本次需扣除：¥" + totalAmount);
         }
 
         BigDecimal balanceAfter = balanceBefore.subtract(totalAmount);
@@ -401,7 +401,7 @@ public class UserQuotaService {
             // 发票调高或改为专票，需要额外扣除用户额度
             if (balanceBefore.compareTo(amountDiff) < 0) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, 40002,
-                        "修改发票失败：用户剩余额度不足（当前剩余额度：" + balanceBefore.stripTrailingZeros().toPlainString()
+                        "修改发票失败：用户余额不足（当前余额：" + balanceBefore.stripTrailingZeros().toPlainString()
                                 + "元，调整需额外扣除：" + amountDiff.stripTrailingZeros().toPlainString() + "元）");
             }
             BigDecimal balanceAfter = balanceBefore.subtract(amountDiff);
@@ -411,7 +411,7 @@ public class UserQuotaService {
             userQuotaMapper.updateById(quota);
 
             return createTransaction(userId, "DEDUCT", amountDiff.negate(), balanceBefore, balanceAfter,
-                    operatorId, "ADMIN", invoiceId, "管理员调整发票补扣额度", null);
+                    operatorId, "ADMIN", invoiceId, "管理员修改发票补扣", null);
         } else {
             // 发票调低或改为普票，退还差额额度
             BigDecimal refundAmount = amountDiff.abs();
@@ -423,7 +423,7 @@ public class UserQuotaService {
             userQuotaMapper.updateById(quota);
 
             return createTransaction(userId, "ADJUST", refundAmount, balanceBefore, balanceAfter,
-                    operatorId, "ADMIN", invoiceId, "管理员调整发票退还额度", null);
+                    operatorId, "ADMIN", invoiceId, "管理员修改发票退还", null);
         }
     }
 

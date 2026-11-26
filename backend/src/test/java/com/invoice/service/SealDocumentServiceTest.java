@@ -64,7 +64,7 @@ class SealDocumentServiceTest {
     void rejectsEmptyFileOnUpload() {
         MockMultipartFile emptyFile = new MockMultipartFile("file", "test.pdf", "application/pdf", new byte[0]);
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.uploadSourceDocument(2L, emptyFile));
+                () -> service.uploadSourceDocument(2L, emptyFile, "100"));
         assertEquals(40001, ex.getCode());
     }
 
@@ -72,12 +72,12 @@ class SealDocumentServiceTest {
     void rejectsDangerousExtensions() {
         MockMultipartFile scriptFile = new MockMultipartFile("file", "run.bat", "application/octet-stream", "echo 1".getBytes());
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.uploadSourceDocument(2L, scriptFile));
+                () -> service.uploadSourceDocument(2L, scriptFile, "100"));
         assertEquals(40007, ex.getCode());
     }
 
     @Test
-    void uploadsSourceDocumentAndDeductsTenYuan() {
+    void uploadsSourceDocumentBelowOneThousandAndDeductsTenYuan() {
         MockMultipartFile validFile = new MockMultipartFile(
                 "file", "cert.pdf", "application/pdf", "dummy pdf content".getBytes()
         );
@@ -88,15 +88,17 @@ class SealDocumentServiceTest {
             return 1;
         });
 
-        SealDocumentResponse resp = service.uploadSourceDocument(2L, validFile);
+        SealDocumentResponse resp = service.uploadSourceDocument(2L, validFile, "999.99");
 
         assertNotNull(resp);
         assertEquals("PENDING", resp.getStatus());
         assertEquals("cert.pdf", resp.getSourceFileName());
+        assertEquals(new BigDecimal("999.99"), resp.getSealAmount());
         assertEquals(new BigDecimal("10.00"), resp.getFeeAmount());
 
-        // 验证原子前置扣除了 10 元额度
-        verify(userSealQuotaService).deductQuota(eq(2L), eq(99L), eq(new BigDecimal("10.00")), any());
+        // 文件金额不足 1000 元：按起步价原子前置扣除 10 元
+        verify(userSealQuotaService).deductQuota(eq(2L), eq(99L), eq(new BigDecimal("10.00")),
+                eq("申请文件盖章扣费（文件金额 ¥999.99，不足 ¥1000 按起步价 ¥10.00；cert.pdf）"));
         verify(sealDocumentMapper).updateById(any(SealDocument.class));
     }
 
@@ -113,7 +115,7 @@ class SealDocumentServiceTest {
             return 1;
         });
 
-        SealDocumentService.UploadResult result = service.uploadSourceDocument(2L, validFile, "seal-key-0000000001");
+        SealDocumentService.UploadResult result = service.uploadSourceDocument(2L, validFile, "100", "seal-key-0000000001");
 
         assertFalse(result.duplicate());
         assertEquals(99L, result.document().getId());
@@ -131,10 +133,11 @@ class SealDocumentServiceTest {
         existing.setSourceFileSize((long) content.length);
         existing.setSourceFileSha256(sha256(content));
         existing.setStatus("PENDING");
+        existing.setSealAmount(new BigDecimal("100.00"));
         existing.setFeeAmount(new BigDecimal("10.00"));
         when(sealDocumentMapper.selectOne(any())).thenReturn(existing);
 
-        SealDocumentService.UploadResult result = service.uploadSourceDocument(2L, validFile, "seal-key-0000000001");
+        SealDocumentService.UploadResult result = service.uploadSourceDocument(2L, validFile, "100", "seal-key-0000000001");
 
         assertTrue(result.duplicate());
         assertEquals(77L, result.document().getId());
@@ -159,7 +162,7 @@ class SealDocumentServiceTest {
         when(sealDocumentMapper.selectOne(any())).thenReturn(existing);
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.uploadSourceDocument(2L, changedFile, "seal-key-0000000001"));
+                () -> service.uploadSourceDocument(2L, changedFile, "100", "seal-key-0000000001"));
 
         assertEquals(40903, ex.getCode());
         verify(sealDocumentMapper, never()).insert(any(SealDocument.class));
@@ -179,7 +182,7 @@ class SealDocumentServiceTest {
         legacy.setStatus("PENDING");
         when(sealDocumentMapper.selectOne(any())).thenReturn(legacy);
 
-        SealDocumentService.UploadResult result = service.uploadSourceDocument(2L, validFile, "seal-key-0000000001");
+        SealDocumentService.UploadResult result = service.uploadSourceDocument(2L, validFile, "100", "seal-key-0000000001");
 
         assertTrue(result.duplicate());
         verify(userSealQuotaService, never()).deductQuota(any(), any(), any(), any());
@@ -197,7 +200,7 @@ class SealDocumentServiceTest {
             return 1;
         });
 
-        service.uploadSourceDocument(2L, validFile);
+        service.uploadSourceDocument(2L, validFile, "100");
 
         verify(sealDocumentMapper, never()).selectOne(any());
     }
@@ -223,7 +226,7 @@ class SealDocumentServiceTest {
         when(sealDocumentMapper.selectOne(any())).thenReturn(existing);
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.uploadSourceDocument(2L, otherFile, "seal-key-0000000001"));
+                () -> service.uploadSourceDocument(2L, otherFile, "100", "seal-key-0000000001"));
 
         assertEquals(40903, ex.getCode());
         verify(userSealQuotaService, never()).deductQuota(any(), any(), any(), any());
@@ -238,7 +241,7 @@ class SealDocumentServiceTest {
                 .thenThrow(new DuplicateKeyException("uk_sd_user_idempotency"));
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.uploadSourceDocument(2L, validFile, "seal-key-0000000001"));
+                () -> service.uploadSourceDocument(2L, validFile, "100", "seal-key-0000000001"));
 
         assertEquals(40904, ex.getCode());
         verify(userSealQuotaService, never()).deductQuota(any(), any(), any(), any());
@@ -317,5 +320,75 @@ class SealDocumentServiceTest {
 
         assertEquals("COMPLETED", resp.getStatus());
         assertEquals("sealed_cert.pdf", resp.getSealedFileName());
+    }
+
+    @Test
+    void sealFeeIsTenYuanBelowOneThousandAndOnePercentAbove() {
+        assertEquals(new BigDecimal("10.00"), UserSealQuotaService.calculateSealFee(new BigDecimal("5")));
+        assertEquals(new BigDecimal("10.00"), UserSealQuotaService.calculateSealFee(new BigDecimal("100")));
+        assertEquals(new BigDecimal("10.00"), UserSealQuotaService.calculateSealFee(new BigDecimal("999.99")));
+        assertEquals(new BigDecimal("10.00"), UserSealQuotaService.calculateSealFee(new BigDecimal("1000")));
+        assertEquals(new BigDecimal("10.01"), UserSealQuotaService.calculateSealFee(new BigDecimal("1001")));
+        assertEquals(new BigDecimal("12.35"), UserSealQuotaService.calculateSealFee(new BigDecimal("1234.56")));
+        assertEquals(new BigDecimal("50.00"), UserSealQuotaService.calculateSealFee(new BigDecimal("5000")));
+        // 不设上限
+        assertEquals(new BigDecimal("10000.00"), UserSealQuotaService.calculateSealFee(new BigDecimal("1000000")));
+    }
+
+    @Test
+    void uploadAboveOneThousandDeductsOnePercentWithFormulaRemark() {
+        MockMultipartFile validFile = new MockMultipartFile("file", "contract.pdf", "application/pdf", "pdf".getBytes());
+        when(sealDocumentMapper.insert(any(SealDocument.class))).thenAnswer(invocation -> {
+            SealDocument doc = invocation.getArgument(0);
+            doc.setId(100L);
+            return 1;
+        });
+
+        SealDocumentResponse resp = service.uploadSourceDocument(2L, validFile, "5,000");
+
+        assertEquals(new BigDecimal("5000.00"), resp.getSealAmount());
+        assertEquals(new BigDecimal("50.00"), resp.getFeeAmount());
+        verify(userSealQuotaService).deductQuota(eq(2L), eq(100L), eq(new BigDecimal("50.00")),
+                eq("申请文件盖章扣费（文件金额 ¥5000.00 × 1% = ¥50.00；contract.pdf）"));
+    }
+
+    @Test
+    void rejectsMissingOrInvalidSealAmountWithoutDeducting() {
+        MockMultipartFile validFile = new MockMultipartFile("file", "contract.pdf", "application/pdf", "pdf".getBytes());
+        for (String bad : new String[] {null, "", "  ", "0", "0.00", "-5", "abc", "12.345", "12345678901"}) {
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> service.uploadSourceDocument(2L, validFile, bad), "sealAmount=" + bad);
+            assertEquals(40003, ex.getCode(), "sealAmount=" + bad);
+        }
+        verify(sealDocumentMapper, never()).insert(any(SealDocument.class));
+        verify(userSealQuotaService, never()).deductQuota(any(), any(), any(), any());
+    }
+
+    @Test
+    void uploadWithRepeatedIdempotencyKeyButDifferentSealAmountIsRejected() {
+        byte[] content = "dummy pdf content".getBytes();
+        MockMultipartFile validFile = new MockMultipartFile("file", "cert.pdf", "application/pdf", content);
+        SealDocument existing = new SealDocument();
+        existing.setId(77L);
+        existing.setUserId(2L);
+        existing.setSourceFileName("cert.pdf");
+        existing.setSourceFileSize((long) content.length);
+        existing.setSourceFileSha256(sha256(content));
+        existing.setSealAmount(new BigDecimal("100.00"));
+        when(sealDocumentMapper.selectOne(any())).thenReturn(existing);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.uploadSourceDocument(2L, validFile, "5000", "seal-key-0000000001"));
+        assertEquals(40903, ex.getCode());
+        verify(userSealQuotaService, never()).deductQuota(any(), any(), any(), any());
+    }
+
+    @Test
+    void deductRemarkTruncatesLongFileNameWithinColumnWidth() {
+        String longName = "很长的文件名".repeat(60) + ".pdf";
+        String remark = SealDocumentService.buildDeductRemark(longName, new BigDecimal("5000.00"), new BigDecimal("50.00"));
+        assertTrue(remark.length() <= 255, "remark length=" + remark.length());
+        assertTrue(remark.startsWith("申请文件盖章扣费（文件金额 ¥5000.00 × 1% = ¥50.00；"));
+        assertTrue(remark.endsWith("…）"));
     }
 }

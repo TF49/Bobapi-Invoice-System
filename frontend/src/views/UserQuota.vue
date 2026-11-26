@@ -1,6 +1,6 @@
 <template>
   <div class="workspace-shell">
-    <AppHeader title="我的额度" />
+    <AppHeader title="我的余额" />
 
     <main class="workspace-content">
       <AnimatedContent tag="section" class="stats-grid quota-stats-grid" :distance="10">
@@ -63,7 +63,7 @@
                 <CountUp :value="quota.sealBalance || 0" :decimals="2" prefix="¥" />
               </strong>
             </div>
-            <p class="stat-note">可盖章 {{ quota.sealAvailableCount || 0 }} 次（10元/次）</p>
+            <p class="stat-note">按起步价约可盖章 {{ quota.sealAvailableCount || 0 }} 次（起步 ¥10，¥1,000 以上按 1%）</p>
           </div>
           <el-button
             type="primary"
@@ -431,6 +431,7 @@
         <!-- 3. OpenAPI 开发者对接 Tab 内容 -->
         <template v-else-if="activeTab === 'api'">
           <div class="api-dev-tab-content">
+            <ApiDocPanel />
             <div class="api-key-panel">
               <div class="api-key-header">
                 <div>
@@ -503,7 +504,7 @@
                 <div class="api-item-header">
                   <div class="api-item-header-left">
                     <span class="http-badge post">POST</span>
-                    <span class="api-item-title">1. 提交发票申请 (自动扣减额度)</span>
+                    <span class="api-item-title">1. 提交发票申请 (自动从余额扣费)</span>
                     <span class="api-item-path">/open/v1/invoices</span>
                   </div>
                   <!-- 示例票种切换器 -->
@@ -514,7 +515,7 @@
                       :class="{ 'is-active': submitCategoryTab === 'NORMAL' }"
                       @click="submitCategoryTab = 'NORMAL'"
                     >
-                      普票示例 (NORMAL · 1倍扣额)
+                      普票示例 (NORMAL · 免税 扣 3%)
                     </button>
                     <button
                       type="button"
@@ -522,19 +523,19 @@
                       :class="{ 'is-active': submitCategoryTab === 'VAT_SPECIAL' }"
                       @click="submitCategoryTab = 'VAT_SPECIAL'"
                     >
-                      专票示例 (VAT_SPECIAL · 3倍扣额)
+                      专票示例 (VAT_SPECIAL · 6% 扣 10%)
                     </button>
                   </div>
                 </div>
                 <p class="api-item-desc">
-                  提交单条发票申请，系统根据开票金额（<code class="inline-code">amount</code>）与发票票种（<code class="inline-code">invoiceCategory</code>）实时扣减账户可用额度。支持通过 <code class="inline-code">outTradeNo</code>（外部商户订单号）进行幂等防重与后续状态回查。
+                  提交单条发票申请，系统按 <strong>扣除金额 = 开票金额 × 扣除费率</strong> 实时从账户余额扣费，扣除费率 = 税率（<code class="inline-code">taxRate</code>，免税按 0%）+ 加点（普通公司普票 3%、普通公司专票 4%、科技公司普票 4%、科技公司专票 5%）。支持通过 <code class="inline-code">outTradeNo</code>（外部商户订单号）进行幂等防重与后续状态回查。
                 </p>
 
-                <!-- 票种与额度扣减规则对照 -->
+                <!-- 票种与扣费规则对照 -->
                 <div class="api-quota-rules-card">
                   <div class="rules-header">
                     <span class="rules-badge">业务规则</span>
-                    <strong class="rules-title">票种分类（invoiceCategory）与额度扣减对照</strong>
+                    <strong class="rules-title">票种分类（invoiceCategory）与扣费对照（以普通公司为例）</strong>
                   </div>
                   <div class="rules-grid">
                     <div
@@ -547,10 +548,10 @@
                         <code class="rule-code">invoiceCategory: "NORMAL"</code>
                       </div>
                       <div class="rule-rate">
-                        额度扣减倍率：<strong class="multiplier-num">1.0 ×</strong>（1倍额度）
+                        扣除费率：<strong class="multiplier-num">税率 + 3%</strong>（免税 3%，6%~13% 对应 9%~16%）
                       </div>
                       <div class="rule-calc-example">
-                        例：开票金额 ¥500.00 → 实时扣除额度 <strong>¥500.00</strong>（默认票种，未传该字段时按普票处理）
+                        例：免税开票 ¥500.00 → 扣除 ¥500.00 × 3% = <strong>¥15.00</strong>（默认票种，未传该字段时按普票处理）
                       </div>
                     </div>
                     <div
@@ -563,16 +564,16 @@
                         <code class="rule-code">invoiceCategory: "VAT_SPECIAL"</code>
                       </div>
                       <div class="rule-rate">
-                        额度扣减倍率：<strong class="multiplier-num special">3.0 ×</strong>（3倍额度）
+                        扣除费率：<strong class="multiplier-num special">税率 + 4%</strong>（6%~13% 对应 10%~17%，必须传税率）
                       </div>
                       <div class="rule-calc-example">
-                        例：开票金额 ¥500.00 → 实时扣除额度 <strong>¥1,500.00</strong>（需显式传入 <code>VAT_SPECIAL</code>）
+                        例：税率 6% 开票 ¥500.00 → 扣除 ¥500.00 × 10% = <strong>¥50.00</strong>（需显式传入 <code>VAT_SPECIAL</code>）
                       </div>
                     </div>
                   </div>
                   <div class="rules-refund-tip">
                     <span class="tip-icon">💡</span>
-                    <span><strong>退还规则：</strong>待开票状态下取消申请（<code>/cancel</code>）或管理员红冲已开具发票时，系统将<strong>按实际扣除额度（专票退还 3 倍）全额原路退还</strong>至账户可用余额中。</span>
+                    <span><strong>退还规则：</strong>待开票状态下取消申请（<code>/cancel</code>）或管理员红冲已开具发票时，系统将<strong>按开票时实际扣除的金额全额原路退还</strong>至账户余额。</span>
                   </div>
                 </div>
 
@@ -605,7 +606,7 @@
                 <div class="api-sub-tip">
                   <div class="api-sub-tip-title">📎 选填字段与防重说明：</div>
                   <div class="api-sub-tip-desc">
-                    <code class="inline-code">specification</code>（规格型号，≤100 字符）与 <code class="inline-code">unit</code>（单位，如 项/次/套，≤20 字符）均为选填，留空视为未填写；<code class="inline-code">taxRate</code>（税率 / 是否免税）可选 <code class="inline-code">EXEMPT</code>（免税，默认）、<code class="inline-code">1%</code>、<code class="inline-code">3%</code>、<code class="inline-code">5%</code>，其中普通公司（<code class="inline-code">DEFAULT</code>）仅支持免税，<code class="inline-code">1%</code>/<code class="inline-code">3%</code>/<code class="inline-code">5%</code> 仅科技公司（<code class="inline-code">TECH</code>）可选；提交后 OpenAPI 不支持修改，填错请在待开票状态下取消后重新提交。
+                    <code class="inline-code">specification</code>（规格型号，≤100 字符）与 <code class="inline-code">unit</code>（单位，如 项/次/套，≤20 字符）均为选填，留空视为未填写；<code class="inline-code">taxRate</code>（税率 / 是否免税）可选 <code class="inline-code">EXEMPT</code>（免税）或 <code class="inline-code">1%</code>~<code class="inline-code">13%</code> 整数税率，按出票主体 + 票种限制：普通公司（<code class="inline-code">DEFAULT</code>）普票免税/6%~13%、专票 6%~13%，科技公司（<code class="inline-code">TECH</code>）普票免税/1%~5%、专票 1%~13%；<strong>专票必须传税率，不支持免税</strong>，普票不传默认免税；提交后 OpenAPI 不支持修改，填错请在待开票状态下取消后重新提交。
                     建议同时传 <code class="inline-code">outTradeNo</code> 与 <code class="inline-code">Idempotency-Key</code>（16–64 位）：超时重试时沿用原值不会重复扣额度；若内容（含规格型号、单位、税率）与首次不一致将返回 <code class="inline-code">40902</code>。
                     两者都不传时每次请求都会新建申请，重试会重复扣额度。
                   </div>
@@ -615,7 +616,7 @@
                 <div class="api-sub-tip">
                   <div class="api-sub-tip-title">📎 批量提交发票申请接口 (POST /open/v1/invoices/batch)：</div>
                   <div class="api-sub-tip-desc">
-                    单次最多 100 条、请求体不超过 512KB，整批原子提交：任一行校验失败或额度不足时整批回滚。<code class="inline-code">items</code> 中每行同样支持 <code class="inline-code">specification</code>、<code class="inline-code">unit</code>、<code class="inline-code">invoiceCategory</code>，金额以字符串传入。
+                    单次最多 100 条、请求体不超过 512KB，整批原子提交：任一行校验失败或余额不足时整批回滚。<code class="inline-code">items</code> 中每行同样支持 <code class="inline-code">specification</code>、<code class="inline-code">unit</code>、<code class="inline-code">invoiceCategory</code>，金额以字符串传入。
                     同一批次内若确实需要开具内容完全相同的多张发票，请将 <code class="inline-code">duplicateInvoiceRequest</code> 设为 <code class="inline-code">true</code>。
                   </div>
                   <div class="api-code-grid" style="margin-top: 8px;">
@@ -702,7 +703,7 @@
                   <span class="api-item-path">/open/v1/invoices/by-out-trade-no/{outTradeNo}/cancel</span>
                 </div>
                 <p class="api-item-desc">
-                  仅允许取消状态为 <code class="inline-code">PENDING</code>（待开票）的发票申请。取消成功后，扣减的额度将<strong>实时原路退回</strong>账户可用余额（普票退还 1 倍金额，专票退还 3 倍扣除额度）。已开票（<code class="inline-code">COMPLETED</code>）的发票不允许取消。
+                  仅允许取消状态为 <code class="inline-code">PENDING</code>（待开票）的发票申请。取消成功后，开票时扣除的金额将<strong>实时原路退回</strong>账户余额。已开票（<code class="inline-code">COMPLETED</code>）的发票不允许取消。
                 </p>
                 <div class="api-code-grid">
                   <!-- 请求示例 -->
@@ -745,15 +746,15 @@
                 </div>
               </div>
 
-              <!-- 接口 4: 查询当前账户剩余可用额度 -->
+              <!-- 接口 4: 查询当前账户余额 -->
               <div class="api-doc-item">
                 <div class="api-item-header">
                   <span class="http-badge get">GET</span>
-                  <span class="api-item-title">4. 查询当前账户剩余可用额度</span>
+                  <span class="api-item-title">4. 查询当前账户余额</span>
                   <span class="api-item-path">/open/v1/quota</span>
                 </div>
                 <p class="api-item-desc">
-                  查询当前 API Key 关联账户的可用额度余额 (<code class="inline-code">balance</code>)、累计充值与累计消耗额度。开具专票时需扣除 3 倍金额的额度，建议外部系统在推单前调用此接口核验余额是否充足，便于前置做余额预警。
+                  查询当前 API Key 关联账户的余额 (<code class="inline-code">balance</code>，单位：元)、累计充值与累计扣除金额。余额为人民币计价（充值 1:1 到账），每张发票扣除 开票金额 × 扣除费率，建议外部系统在推单前按此公式核验余额是否充足，便于前置做余额预警。
                 </p>
                 <div class="api-code-grid">
                   <!-- 请求示例 -->
@@ -785,11 +786,11 @@
               <div class="api-doc-item">
                 <div class="api-item-header">
                   <span class="http-badge post">POST</span>
-                  <span class="api-item-title">5. 上传待盖章文件 (每份扣除 10 元盖章额度)</span>
+                  <span class="api-item-title">5. 上传待盖章文件 (按文件金额扣服务费，起步 ¥10)</span>
                   <span class="api-item-path">/open/v1/documents</span>
                 </div>
                 <p class="api-item-desc">
-                  以 <code class="inline-code">multipart/form-data</code> 上传，文件字段名为 <code class="inline-code">file</code>，上传成功即扣除 10 元盖章额度。请求头<strong>必须</strong>携带 <code class="inline-code">Idempotency-Key</code>（16–64 位字母、数字或 <code class="inline-code">. _ : -</code>），每份新文件使用一个新值。
+                  以 <code class="inline-code">multipart/form-data</code> 上传，文件字段名为 <code class="inline-code">file</code>，并<strong>必须</strong>传表单字段 <code class="inline-code">sealAmount</code>（文件金额，元，大于 0，最多 2 位小数；不传返回 <code class="inline-code">40003</code>）。上传成功即从盖章钱包扣除服务费 = max(¥10, 文件金额 × 1%)：不足 ¥1,000 统一 ¥10，¥1,000 及以上按 1%。请求头<strong>必须</strong>携带 <code class="inline-code">Idempotency-Key</code>（16–64 位字母、数字或 <code class="inline-code">. _ : -</code>），每份新文件使用一个新值。
                 </p>
                 <div class="api-quota-rules-card">
                   <div class="rules-header">
@@ -830,7 +831,7 @@
                   <div class="api-sub-tip-title">查询、撤销与下载盖章文件：</div>
                   <div class="api-sub-tip-desc">
                     <code class="inline-code">GET /open/v1/documents?status=</code> 查询我的盖章文件，<code class="inline-code">status</code> 可选 <code class="inline-code">PENDING</code>(待盖章) / <code class="inline-code">COMPLETED</code>(已完成) / <code class="inline-code">REJECTED</code>(已驳回) / <code class="inline-code">CANCELLED</code>(已撤销)，不传返回全部。
-                    <code class="inline-code">PENDING</code> 状态可通过 <code class="inline-code">POST /open/v1/documents/{id}/cancel</code> 撤销并退回 10 元；
+                    <code class="inline-code">PENDING</code> 状态可通过 <code class="inline-code">POST /open/v1/documents/{id}/cancel</code> 撤销并原样退回该工单扣除的服务费；
                     <code class="inline-code">downloadable</code> 为 <code class="inline-code">true</code> 时可通过 <code class="inline-code">GET /open/v1/documents/{id}/download</code> 下载盖章后的文件。
                   </div>
                   <div class="code-box" style="margin-top: 8px;">
@@ -854,12 +855,12 @@
                   <span class="api-item-path">HTTP 400 / 401 / 409 / 429</span>
                 </div>
                 <p class="api-item-desc">
-                  当请求发生错误（如额度不足 <code class="inline-code">40002</code>、密钥失效 <code class="inline-code">40101</code>、幂等键冲突 <code class="inline-code">40902</code> / <code class="inline-code">40903</code> / <code class="inline-code">40904</code>、频率受限 <code class="inline-code">42901</code>~<code class="inline-code">42907</code> 等），接口统一返回标准 JSON 结构。API Key 仅对 <code class="inline-code">/api/open/</code> 开头的接口生效。
+                  当请求发生错误（如余额不足 <code class="inline-code">40002</code>、密钥失效 <code class="inline-code">40101</code>、幂等键冲突 <code class="inline-code">40902</code> / <code class="inline-code">40903</code> / <code class="inline-code">40904</code>、频率受限 <code class="inline-code">42901</code>~<code class="inline-code">42907</code> 等），接口统一返回标准 JSON 结构。API Key 仅对 <code class="inline-code">/api/open/</code> 开头的接口生效。
                 </p>
                 <div class="api-code-grid">
                   <div class="code-box" style="grid-column: 1 / -1;">
                     <div class="code-box-header">
-                      <span class="code-box-title">错误响应示例 (JSON - 额度不足 400 / 幂等冲突 409 / 限流 429)</span>
+                      <span class="code-box-title">错误响应示例 (JSON - 余额不足 400 / 幂等冲突 409 / 限流 429)</span>
                       <button class="code-copy-btn" type="button" @click="handleCopyText(snippetErrorResp, '错误响应示例')">
                         <el-icon :size="12"><CopyDocument /></el-icon>
                         <span>复制</span>
@@ -904,6 +905,7 @@ import SpotlightCard from '@/components/bits/SpotlightCard.vue'
 import RechargeRequestDialog from '@/components/RechargeRequestDialog.vue'
 import TaxFlowSearch from '@/components/TaxFlowSearch.vue'
 import TaxFlowDrawer from '@/components/TaxFlowDrawer.vue'
+import ApiDocPanel from '@/components/ApiDocPanel.vue'
 import type { TaxFlowScope } from '@/api/invoiceFlow'
 
 const openGuide = (tab: 'quota' | 'invoice' | 'faq' = 'quota') => {
@@ -1172,7 +1174,7 @@ const buildInvoiceResp = (message: string, invoice: InvoiceExample) => {
     "invoiceType": "技术服务费",
     "invoiceCategory": "${invoice.invoiceCategory}",
     "sellerCompany": "DEFAULT",
-    "taxRate": "EXEMPT",
+    "taxRate": "${invoice.invoiceCategory === 'VAT_SPECIAL' ? '6%' : 'EXEMPT'}",
     "feeRate": ${invoice.feeRate},
     "deductedQuota": ${invoice.deductedQuota},
     "remark": "${invoice.remark}",
@@ -1197,7 +1199,7 @@ const normalInvoiceExample: InvoiceExample = {
   outTradeNo: 'ORDER_20260828001',
   invoiceCategory: 'NORMAL',
   feeRate: '0.0300',
-  deductedQuota: '500.00',
+  deductedQuota: '15.00',
   remark: '外部系统自动化推单',
   status: 'PENDING',
   fileName: null,
@@ -1222,8 +1224,8 @@ const snippetSubmitReq = computed(() => {
     "invoiceType": "技术服务费",
     "invoiceCategory": "${isSpecial ? 'VAT_SPECIAL' : 'NORMAL'}",
     "sellerCompany": "DEFAULT",
-    "taxRate": "EXEMPT",
-    "remark": "${isSpecial ? '外部系统自动化推单(专票3倍扣额)' : '外部系统自动化推单'}"
+    "taxRate": "${isSpecial ? '6%' : 'EXEMPT'}",
+    "remark": "${isSpecial ? '外部系统自动化推单(专票)' : '外部系统自动化推单'}"
   }'`
 })
 
@@ -1234,9 +1236,9 @@ const snippetSubmitResp = computed(() => {
       id: 1025,
       outTradeNo: 'ORDER_20260828002',
       invoiceCategory: 'VAT_SPECIAL',
-      feeRate: '0.0900',
-      deductedQuota: '1500.00',
-      remark: '外部系统自动化推单(专票3倍扣额)',
+      feeRate: '0.1000',
+      deductedQuota: '50.00',
+      remark: '外部系统自动化推单(专票)',
       createdAt: '2026-08-28T14:05:00'
     })
   }
@@ -1344,7 +1346,8 @@ const snippetQuotaResp = computed(() => `{
 const snippetSealUploadReq = computed(() => `curl -X POST "${currentBaseUrl.value}/open/v1/documents" \\
   -H "X-API-KEY: ${exampleApiKey.value}" \\
   -H "Idempotency-Key: seal-ORDER_20260828001" \\
-  -F "file=@./contract.pdf"`)
+  -F "file=@./contract.pdf" \\
+  -F "sealAmount=5000.00"`)
 
 const snippetSealUploadResp = computed(() => `{
   "code": 200,
@@ -1354,7 +1357,8 @@ const snippetSealUploadResp = computed(() => `{
     "sourceFileName": "contract.pdf",
     "sourceFileSize": 102400,
     "sourceFileExt": "pdf",
-    "feeAmount": 10.00,
+    "sealAmount": 5000.00,
+    "feeAmount": 50.00,
     "status": "PENDING",
     "rejectReason": null,
     "downloadable": false,
@@ -1372,7 +1376,7 @@ const snippetSealOtherReq = computed(() => {
 curl -X GET "${currentBaseUrl.value}/open/v1/documents?status=COMPLETED" \\
   -H "X-API-KEY: ${key}"
 
-# 撤销待盖章申请（退回 10 元）
+# 撤销待盖章申请（原样退回该工单扣除的服务费）
 curl -X POST "${currentBaseUrl.value}/open/v1/documents/501/cancel" \\
   -H "X-API-KEY: ${key}"
 
@@ -1382,10 +1386,10 @@ curl -X GET "${currentBaseUrl.value}/open/v1/documents/501/download" \\
   --fail -o sealed_501.pdf`
 })
 
-const snippetErrorResp = `// HTTP 400：发票额度不足（盖章额度不足时 message 为「盖章额度不足，请先充值」）
+const snippetErrorResp = `// HTTP 400：发票余额不足（盖章额度不足时 message 为「盖章额度不足，请先充值」）
 {
   "code": 40002,
-  "message": "额度不足，当前余额：200.00，需要：500.00",
+  "message": "余额不足，当前余额：¥12.00，本次需扣除：¥15.00",
   "data": null,
   "traceId": "fa9d2b2c-3491-4d79-9014-5efc1c911001"
 }

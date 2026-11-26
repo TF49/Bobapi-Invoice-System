@@ -73,7 +73,10 @@ public record OpenInvoiceResponse(
                 "DEFAULT",
                 "EXEMPT",
                 "VAT_SPECIAL".equals(invoiceCategory) ? new BigDecimal("0.0900") : new BigDecimal("0.0300"),
-                "VAT_SPECIAL".equals(invoiceCategory) ? (amount != null ? amount.multiply(new BigDecimal("3")) : null) : amount,
+                amount != null
+                        ? amount.multiply("VAT_SPECIAL".equals(invoiceCategory) ? new BigDecimal("0.0900") : new BigDecimal("0.0300"))
+                                .setScale(2, RoundingMode.HALF_UP)
+                        : null,
                 remark,
                 status,
                 submissionType,
@@ -115,13 +118,7 @@ public record OpenInvoiceResponse(
         BigDecimal deductedQuota = invoice.getDeductedQuota() != null
                 ? invoice.getDeductedQuota()
                 : (invoice.getAmount() != null
-                        ? (isTech
-                                ? (isVatSpecial
-                                        ? invoice.getAmount().multiply(new BigDecimal("10")).divide(new BigDecimal("3"), 2, RoundingMode.HALF_UP)
-                                        : invoice.getAmount().multiply(new BigDecimal("4")).divide(new BigDecimal("3"), 2, RoundingMode.HALF_UP))
-                                : (isVatSpecial
-                                        ? invoice.getAmount().multiply(new BigDecimal("3"))
-                                        : invoice.getAmount()))
+                        ? invoice.getAmount().multiply(feeRate).setScale(2, RoundingMode.HALF_UP)
                         : null);
         return new OpenInvoiceResponse(
                 invoice.getId(),

@@ -533,7 +533,7 @@
         </div>
 
         <el-tabs v-model="quotaActiveTab">
-          <el-tab-pane label="充值额度" name="recharge">
+          <el-tab-pane label="充值余额" name="recharge">
             <el-form v-if="quotaActiveTab === 'recharge'" ref="rechargeFormRef" :model="quotaForm" label-position="top">
               <el-form-item label="充值目标钱包">
                 <el-radio-group v-model="quotaWalletType">

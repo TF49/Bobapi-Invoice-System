@@ -111,8 +111,77 @@ public record DashboardStats(
         /**
          * 供应商出票主体公司与票种开票细分统计（普通/科技 x 普票/专票）
          */
-        List<SellerCategoryStat> sellerCategoryStats
+        List<SellerCategoryStat> sellerCategoryStats,
+
+        /**
+         * 开票税率分布（出票主体 × 票种 × 税率，口径同四大通道：已开票且未红冲）
+         */
+        List<TaxRateStat> taxRateStats,
+
+        /**
+         * 盖章业务统计（工单数、文件金额、服务费收入、计费档占比）
+         */
+        SealServiceStat sealServiceStats,
+
+        /**
+         * 扣费收入汇总（开票扣费 + 盖章服务费）
+         */
+        FeeIncomeStat feeIncomeStats
 ) {
+
+    /**
+     * 向后兼容构造器（21参数版本），用于未传税率分布 / 盖章统计 / 扣费收入汇总的调用与历史测试
+     */
+    public DashboardStats(
+            Long totalInvoices,
+            Long pendingInvoices,
+            Long completedInvoices,
+            BigDecimal totalAmount,
+            BigDecimal pendingAmount,
+            BigDecimal totalSettledAmount,
+            BigDecimal unsettledAmount,
+            List<UserInvoiceStats> userStats,
+            List<InvoiceTypeStat> typeStats,
+            List<CompanyStat> companyTopStats,
+            List<AmountRangeStat> amountRangeStats,
+            List<HourStat> hourDistribution,
+            List<DailyTrendStat> dailyTrend,
+            QuotaPoolStat quotaPoolStats,
+            List<ChannelStat> channelStats,
+            List<CategoryStat> categoryStats,
+            RedFlushStat redFlushStats,
+            FulfillmentStat fulfillmentStats,
+            FundFlowStat fundFlowStats,
+            List<SettlementTrendStat> settlementTrends,
+            List<SellerCategoryStat> sellerCategoryStats
+    ) {
+        this(
+                totalInvoices,
+                pendingInvoices,
+                completedInvoices,
+                totalAmount,
+                pendingAmount,
+                totalSettledAmount,
+                unsettledAmount,
+                userStats,
+                typeStats,
+                companyTopStats,
+                amountRangeStats,
+                hourDistribution,
+                dailyTrend,
+                quotaPoolStats,
+                channelStats,
+                categoryStats,
+                redFlushStats,
+                fulfillmentStats,
+                fundFlowStats,
+                settlementTrends,
+                sellerCategoryStats,
+                List.of(),
+                SealServiceStat.empty(),
+                FeeIncomeStat.empty()
+        );
+    }
 
     /**
      * 向后兼容构造器（20参数版本），用于未传 sellerCategoryStats 的调用与历史测试
@@ -363,6 +432,55 @@ public record DashboardStats(
     ) {}
 
     /**
+     * 开票税率分布：某个出票主体 × 票种 × 税率下的已开票统计
+     */
+    public record TaxRateStat(
+            String sellerCompany,       // DEFAULT / TECH
+            String invoiceCategory,     // NORMAL / VAT_SPECIAL
+            String taxRate,             // EXEMPT / 1% ~ 13%
+            Long count,                 // 已开票张数
+            BigDecimal amount,          // 已开票面金额
+            BigDecimal deductedAmount,  // 实际扣款（元）
+            BigDecimal avgFeeRate       // 平均扣除费率 = 实际扣款 ÷ 票面金额
+    ) {}
+
+    /**
+     * 盖章业务统计。有效工单 = 待盖章 + 已交付；撤销 / 驳回的服务费已退还，不计入收入
+     */
+    public record SealServiceStat(
+            Long totalCount,
+            Long pendingCount,
+            Long completedCount,
+            Long rejectedCount,
+            Long cancelledCount,
+            BigDecimal sealAmountTotal,  // 有效工单文件金额合计（旧工单未填写，不计入）
+            BigDecimal feeIncome,        // 有效工单服务费收入
+            Long minFeeCount,            // 按起步价 ¥10 计费的有效工单数（含旧工单）
+            Long rateFeeCount,           // 按文件金额 1% 计费的有效工单数
+            Long legacyCount             // 规则调整前未填写文件金额的有效工单数
+    ) {
+        public static SealServiceStat empty() {
+            return new SealServiceStat(0L, 0L, 0L, 0L, 0L, BigDecimal.ZERO, BigDecimal.ZERO, 0L, 0L, 0L);
+        }
+    }
+
+    /**
+     * 扣费收入汇总：开票扣费（口径同四大通道）+ 盖章服务费
+     */
+    public record FeeIncomeStat(
+            BigDecimal invoiceFeeIncome,     // 开票扣费合计（已开票且未红冲）
+            BigDecimal invoiceAmount,        // 对应票面金额合计
+            Long invoiceCount,               // 对应张数
+            BigDecimal effectiveFeeRate,     // 综合扣除费率 = 开票扣费 ÷ 票面金额
+            BigDecimal sealFeeIncome,        // 盖章服务费收入
+            BigDecimal totalIncome           // 合计 = 开票扣费 + 盖章服务费
+    ) {
+        public static FeeIncomeStat empty() {
+            return new FeeIncomeStat(BigDecimal.ZERO, BigDecimal.ZERO, 0L, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        }
+    }
+
+    /**
      * 资金池收支流动与审批统计
      */
     public record FundFlowStat(
@@ -409,8 +527,8 @@ public record DashboardStats(
             String categoryName,        // 普通发票 / 增值税专用发票
             BigDecimal completedAmount, // 已开票面金额
             Long completedCount,        // 已开票单数
-            BigDecimal deductedQuota,   // 实际消耗额度
-            BigDecimal feeRate,         // 基准费率 (0.03, 0.09, 0.04, 0.10)
+            BigDecimal deductedQuota,   // 实际扣除金额（元）
+            BigDecimal feeRate,         // 平均扣除费率 = 已扣金额 ÷ 已开票面金额（无数据时为通道加点 0.03/0.04/0.04/0.05）
             Double amountRatio,         // 占已开总额百分比 (0.0 - 100.0)
             BigDecimal settledAmount,   // 该通道累计已结算金额
             BigDecimal unsettledAmount  // 该通道未结金额 = 已开票面金额 - 已结算（可为负，表示预结待抵扣）

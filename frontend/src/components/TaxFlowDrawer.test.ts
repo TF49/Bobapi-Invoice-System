@@ -98,7 +98,7 @@ describe('TaxFlowDrawer', () => {
     expect(text).toContain('91110000ABCD')
     expect(text).toContain('2 张')
     expect(text).toContain('已红冲 1')
-    expect(text).toContain('扣除额度')
+    expect(text).toContain('余额扣费')
     expect(text).toContain('−¥1,000.00')
     expect(text).toContain('+¥1,000.00')
     expect(text).toContain('流水 #3099')

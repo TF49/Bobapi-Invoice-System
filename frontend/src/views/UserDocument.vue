@@ -20,7 +20,7 @@
           </div>
           <div class="stat-footer">
             <div class="quota-count-tag">
-              可盖章 <strong>{{ sealQuota.availableCount || 0 }}</strong> 次（10元/次）
+              按起步价约可盖章 <strong>{{ sealQuota.availableCount || 0 }}</strong> 次（{{ SEAL_FEE_RULE_TEXT }}）
             </div>
             <el-button type="primary" size="default" :icon="Plus" class="recharge-btn" @click="openRechargeDialog">
               充值盖章额度
@@ -60,13 +60,35 @@
       <section class="upload-section-card">
         <div class="section-heading">
           <div>
-            <h2>极简上传 · 一键送盖</h2>
-            <p class="section-desc">无需填写复杂表单，直接上传需盖章的证明原件，自动扣除 10 元额度，发票方盖章后将上传交付。</p>
+            <h2>填写金额 · 上传送盖</h2>
+            <p class="section-desc">先填写需盖章文件的金额，再上传证明原件，系统按金额自动扣除服务费，发票方盖章后将上传交付。</p>
           </div>
           <div class="fee-badge">
             <el-tag type="success" size="large" effect="light" round>
-              单次盖章仅需 <strong>¥10.00</strong>
+              {{ SEAL_FEE_RULE_TEXT }}
             </el-tag>
+          </div>
+        </div>
+
+        <div class="seal-amount-row">
+          <label class="seal-amount-label" for="seal-amount-input"><span class="required-mark">*</span>文件金额（元）</label>
+          <el-input-number
+            id="seal-amount-input"
+            v-model="sealAmount"
+            data-testid="seal-amount-input"
+            :min="0.01"
+            :max="9999999999.99"
+            :precision="2"
+            :step="100"
+            :controls="false"
+            placeholder="请输入需盖章文件的金额"
+            class="seal-amount-input"
+            :disabled="isUploading"
+          />
+          <div class="seal-fee-hint" :class="{ 'is-empty': sealFee === null }" data-testid="seal-fee-hint">
+            <el-icon><InfoFilled /></el-icon>
+            <span v-if="sealFee === null">请先填写文件金额，不足 ¥1,000 按起步价 ¥10，¥1,000 及以上按文件金额的 1% 计算</span>
+            <span v-else>预计服务费：<strong>¥{{ formatMoney(sealFee) }}</strong>（{{ describeSealFee(sealAmount) }}）</span>
           </div>
         </div>
 
@@ -86,8 +108,8 @@
             </div>
             <div class="upload-prompt">
               <span v-if="!isUploading" class="primary-text">点击选择文件，或将证明原件拖拽到此处</span>
-              <span v-else class="primary-text">正在上传文件并扣减额度，请稍候...</span>
-              <span class="sub-text">支持任意格式文件（PDF、Word、Excel、图片等均可），无需任何表单直接提交</span>
+              <span v-else class="primary-text">正在上传文件并扣除服务费，请稍候...</span>
+              <span class="sub-text">支持任意格式文件（PDF、Word、Excel、图片等均可），选择文件后按上方文件金额扣费并提交</span>
             </div>
           </div>
         </el-upload>
@@ -133,7 +155,14 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="服务费" width="100" align="center">
+          <el-table-column label="文件金额" width="130" align="right">
+            <template #default="{ row }">
+              <span v-if="row.sealAmount != null" class="seal-amount-text">¥ {{ formatMoney(row.sealAmount) }}</span>
+              <span v-else class="seal-amount-text is-legacy" title="规则调整前提交的记录未填写文件金额">—</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="服务费" width="110" align="center">
             <template #default="{ row }">
               <span class="fee-text">¥ {{ formatMoney(row.feeAmount) }}</span>
             </template>
@@ -189,7 +218,7 @@
                   原件
                 </el-button>
                 <el-popconfirm
-                  title="撤销后将自动将 10 元服务费退回至您的盖章钱包，确认撤销吗？"
+:title="`撤销后将自动将 ¥${formatMoney(row.feeAmount)} 服务费退回至您的盖章钱包，确认撤销吗？`"
                   confirm-button-text="确认撤销"
                   cancel-button-text="取消"
                   confirm-button-type="danger"
@@ -265,7 +294,7 @@
           class="recharge-intro-alert"
         >
           <template #title>
-            <span>每次盖章固定消耗 <strong>10.00 元</strong>。充值金额将 1:1 存入您的独立盖章钱包中，工单驳回或撤销时全额自动退还。</span>
+            <span>盖章服务费：文件金额不足 ¥1,000 按起步价 <strong>¥10.00</strong>，¥1,000 及以上按文件金额的 <strong>1%</strong>。充值金额将 1:1 存入您的独立盖章钱包中，工单驳回或撤销时全额自动退还。</span>
           </template>
         </el-alert>
 
@@ -278,7 +307,7 @@
               :type="rechargeForm.feeAmount === amt ? 'primary' : 'default'"
               @click="rechargeForm.feeAmount = amt"
             >
-              ¥{{ amt }} ({{ amt / 10 }}次)
+              ¥{{ amt }}
             </el-button>
           </div>
           <el-input-number
@@ -291,7 +320,7 @@
             style="width: 100%; margin-top: 8px;"
             placeholder="请输入充值金额"
           />
-          <span class="form-hint">当前金额预计可盖章 <strong>{{ Math.floor((rechargeForm.feeAmount || 0) / 10) }}</strong> 次</span>
+          <span class="form-hint">按起步价 ¥10 计，约可盖章 <strong>{{ Math.floor((rechargeForm.feeAmount || 0) / 10) }}</strong> 次</span>
         </el-form-item>
 
         <el-form-item label="转账付款截图凭证" prop="screenshotUrl">
@@ -398,6 +427,7 @@ import {
   Document,
   DocumentChecked,
   Download,
+  InfoFilled,
   Loading,
   Picture,
   Plus,
@@ -411,6 +441,7 @@ import { sealDocumentApi, type SealDocument, type UserSealQuota } from '@/api/se
 import { rechargeRequestApi } from '@/api/rechargeRequest'
 import { getImageUrl } from '@/utils/imageUrl'
 import { generateIdempotencyKey } from '@/utils/idempotency'
+import { calculateSealFee, describeSealFee, isValidSealAmount, SEAL_FEE_RULE_TEXT } from '@/utils/sealFee'
 import { saveBlobResponse } from '@/utils/download'
 
 // 钱包额度
@@ -430,6 +461,9 @@ const documents = ref<SealDocument[]>([])
 const loadingList = ref(false)
 const filterStatus = ref('ALL')
 const isUploading = ref(false)
+/** 需盖章文件的金额（元），服务费 = max(10, 金额 × 1%) */
+const sealAmount = ref<number | undefined>(undefined)
+const sealFee = computed(() => calculateSealFee(sealAmount.value))
 
 // 充值弹窗
 const showRechargeDialog = ref(false)
@@ -615,10 +649,17 @@ const handleFileSelected = async (fileObj: any) => {
   const file = fileObj.raw
   if (!file) return
 
-  // 校验当前余额是否足够 10 元
-  if ((sealQuota.balance || 0) < 10) {
+  // 必须先填写文件金额，服务费按文件金额计算
+  const fee = calculateSealFee(sealAmount.value)
+  if (fee === null || !isValidSealAmount(sealAmount.value)) {
+    ElMessage.warning('请先填写需盖章文件的金额')
+    return
+  }
+
+  // 校验当前余额是否足够支付本次服务费
+  if ((sealQuota.balance || 0) < fee) {
     ElMessageBox.confirm(
-      '当前盖章钱包余额不足 10 元，单次盖章需 10 元。是否立即充值？',
+      `当前盖章钱包余额 ¥${formatMoney(sealQuota.balance)}，本次盖章需 ¥${formatMoney(fee)}（${describeSealFee(sealAmount.value)}）。是否立即充值？`,
       '余额不足提示',
       {
         confirmButtonText: '立即充值',
@@ -633,8 +674,9 @@ const handleFileSelected = async (fileObj: any) => {
 
   isUploading.value = true
   try {
-    await sealDocumentApi.uploadDocument(file)
-    ElMessage.success(`文件《${file.name}》已成功上传并扣除 10 元额度，等待发票方盖章交付`)
+    const created = await sealDocumentApi.uploadDocument(file, sealAmount.value)
+    ElMessage.success(`文件《${file.name}》已成功上传并扣除服务费 ¥${formatMoney(created?.feeAmount ?? fee)}，等待发票方盖章交付`)
+    sealAmount.value = undefined
     await fetchQuota()
     await fetchDocuments()
     broadcastDocEvent('document-uploaded')
@@ -649,7 +691,7 @@ const handleFileSelected = async (fileObj: any) => {
 const handleCancelDocument = async (row: SealDocument) => {
   try {
     await sealDocumentApi.cancelDocument(row.id)
-    ElMessage.success('已撤销申请，10 元服务费已自动退还')
+    ElMessage.success(`已撤销申请，¥${formatMoney(row.feeAmount)} 服务费已自动退还`)
     await fetchQuota()
     await fetchDocuments()
     broadcastDocEvent('document-cancelled')
@@ -805,7 +847,7 @@ const handleSubmitRecharge = async () => {
 }
 
 // 工具函数
-const formatMoney = (val?: number) => {
+const formatMoney = (val?: number | null) => {
   if (val === undefined || val === null) return '0.00'
   return Number(val).toFixed(2)
 }
@@ -981,6 +1023,68 @@ const formatDateTime = (val?: string) => {
   justify-content: space-between;
   align-items: flex-start;
   margin-bottom: 18px;
+}
+
+.seal-amount-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.seal-amount-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.required-mark {
+  color: var(--el-color-danger);
+  margin-right: 2px;
+}
+
+.seal-amount-input {
+  width: 240px;
+}
+
+.seal-fee-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 1 1 320px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--el-color-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--el-color-warning) 8%, transparent);
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.seal-fee-hint .el-icon {
+  margin-top: 4px;
+  color: var(--el-color-warning);
+  flex-shrink: 0;
+}
+
+.seal-fee-hint.is-empty {
+  border-color: var(--el-border-color-lighter);
+  background: var(--el-fill-color-lighter);
+}
+
+.seal-fee-hint.is-empty .el-icon {
+  color: var(--el-text-color-secondary);
+}
+
+.seal-amount-text.is-legacy {
+  color: var(--el-text-color-placeholder);
+}
+
+@media (max-width: 640px) {
+  .seal-amount-input {
+    width: 100%;
+  }
 }
 
 .section-heading h2 {

@@ -96,7 +96,7 @@
             <div v-if="isExpanded(invoice.id, index)" class="tf-card__body">
               <div v-if="invoice.events.length === 0" class="tf-legacy">
                 该发票创建于数据流功能上线前，暂无流转记录。
-                <span>创建于 {{ formatFlowDateTime(invoice.createdAt) }}，扣除额度 {{ formatMoney(invoice.deductedQuota) }}</span>
+                <span>创建于 {{ formatFlowDateTime(invoice.createdAt) }}，扣除 {{ formatMoney(invoice.deductedQuota) }}</span>
               </div>
 
               <el-timeline v-else class="tf-timeline">

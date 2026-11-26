@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     v-model="visible"
-    title="申请充值额度"
+    title="申请充值"
     width="520px"
     class="recharge-dialog"
     :close-on-click-modal="false"
@@ -32,12 +32,12 @@
 
       <div class="quota-conversion" aria-live="polite">
         <div class="conversion-item">
-          <span>手续费比例</span>
-          <strong>3%</strong>
+          <span>到账比例</span>
+          <strong>1 : 1</strong>
         </div>
         <div class="conversion-divider" />
         <div class="conversion-item conversion-result">
-          <span>预计到账额度</span>
+          <span>预计到账余额</span>
           <strong>{{ formatCurrency(calculatedQuotaAmount) }}</strong>
         </div>
       </div>
@@ -196,13 +196,11 @@ const form = reactive<CreateRechargeRequest>({
   remark: ''
 })
 
+// 充值 1:1 到账：充值多少手续费，账户余额就增加多少
 const calculatedQuotaAmount = computed(() => {
   const feeAmount = Number(form.feeAmount)
   if (!Number.isFinite(feeAmount) || feeAmount <= 0) return 0
-
-  const feeCents = Math.round(feeAmount * 100)
-  const quotaCents = Math.floor((feeCents * 100) / 3)
-  return quotaCents / 100
+  return Math.round(feeAmount * 100) / 100
 })
 
 const formatCurrency = (amount: number) => new Intl.NumberFormat('zh-CN', {

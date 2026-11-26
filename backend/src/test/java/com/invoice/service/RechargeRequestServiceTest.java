@@ -81,14 +81,14 @@ class RechargeRequestServiceTest {
         assertNotNull(result);
         assertEquals(userId, result.getUserId());
         assertEquals(new BigDecimal("300.00"), result.getFeeAmount());
-        assertEquals(new BigDecimal("10000.00"), result.getAmount());
+        assertEquals(new BigDecimal("300.00"), result.getAmount()); // 1:1 到账
         assertEquals("recharge-1234567890123456", result.getIdempotencyKey());
         assertEquals("PENDING", result.getStatus());
         verify(rechargeRequestMapper, times(1)).insert(any(RechargeRequest.class));
     }
 
     @Test
-    void createRequest_roundsQuotaDownToTwoDecimals() {
+    void createRequest_creditsInvoiceBalanceOneToOne() {
         Long userId = 1L;
         User user = new User();
         user.setId(userId);
@@ -102,7 +102,7 @@ class RechargeRequestServiceTest {
         RechargeRequest result = service.createRequest(userId, dto, "recharge-1234567890123457");
 
         assertEquals(new BigDecimal("100.00"), result.getFeeAmount());
-        assertEquals(new BigDecimal("3333.33"), result.getAmount());
+        assertEquals(new BigDecimal("100.00"), result.getAmount());
     }
 
     @Test
@@ -151,7 +151,7 @@ class RechargeRequestServiceTest {
         assertNotNull(first);
         assertNotNull(second);
         assertEquals(new BigDecimal("50.00"), first.getFeeAmount());
-        assertEquals(new BigDecimal("1666.66"), first.getAmount());
+        assertEquals(new BigDecimal("50.00"), first.getAmount());
         verify(rechargeRequestMapper, times(2)).insert(any(RechargeRequest.class));
     }
 

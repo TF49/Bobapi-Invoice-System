@@ -37,10 +37,10 @@
       <div class="seller-company-section">
         <span class="seller-section-label">出票主体：</span>
         <el-radio-group v-model="batchSellerCompany" size="default">
-          <el-radio-button value="DEFAULT">普通公司（普 3% / 专 9%）</el-radio-button>
-          <el-radio-button value="TECH">科技公司（普票 4% / 专票 10%）</el-radio-button>
+          <el-radio-button value="DEFAULT">普通公司（税率 6%~13%）</el-radio-button>
+          <el-radio-button value="TECH">科技公司（普 1%~5% / 专 1%~13%）</el-radio-button>
         </el-radio-group>
-        <span class="seller-section-tip">普通公司仅支持免税，1%、3%、5% 税率仅科技公司可选</span>
+        <span class="seller-section-tip">普通公司：普票免税/6%~13%，专票 6%~13%；科技公司：普票免税/1%~5%，专票 1%~13%；专票必须填写税率。扣除金额 = 开票金额 × 扣除费率，扣除费率 = 税率（免税按 0%）+ 加点（普通普票 3%、普通专票 4%、科技普票 4%、科技专票 5%）</span>
       </div>
 
       <!-- 状态提示 -->
@@ -68,6 +68,9 @@
           <span>共 {{ parsedData.length }} 条记录</span>
           <el-tag v-if="hasErrors" type="danger">存在 {{ errorCount }} 条错误</el-tag>
           <el-tag v-else type="success">全部通过校验</el-tag>
+          <span v-if="!hasErrors" class="preview-deduct-total" data-testid="batch-deduct-total">
+            预计合计扣除：<strong>¥{{ previewTotalDeduct.toFixed(2) }}</strong>
+          </span>
         </div>
 
         <el-table
@@ -100,6 +103,14 @@
             </template>
           </el-table-column>
           <el-table-column prop="amount" label="开票金额" width="110" />
+          <el-table-column label="扣除金额" width="140" align="right">
+            <template #default="{ row }">
+              <span v-if="rowDeduct(row) !== null" :title="`扣除费率 = ${describeDeductRate(normalizeTaxRate(row.taxRate), batchSellerCompany, normalizeInvoiceCategory(row.invoiceCategory))}`">
+                ¥{{ rowDeduct(row)!.toFixed(2) }}（{{ rowDeductRate(row) }}%）
+              </span>
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
           <el-table-column label="出票主体" width="105" align="center">
             <template #default>
               <el-tag :type="batchSellerCompany === 'TECH' ? 'warning' : 'info'" size="small">
@@ -112,7 +123,7 @@
               <span
                 v-if="normalizeInvoiceCategory(row.invoiceCategory) === 'VAT_SPECIAL'"
                 class="vat-special-badge"
-                title="增值税专用发票（专票），额度按 3 倍扣除"
+                title="增值税专用发票（专票）"
               >
                 <el-icon class="vat-special-ico"><Tickets /></el-icon>
                 <span>专票</span>
@@ -250,7 +261,7 @@ import {
   type ParsedInvoiceRow
 } from '../utils/invoiceImport';
 import { invoiceApi, type BatchInvoiceRowError } from '../api/invoice';
-import { formatTaxRate, isTaxRateAllowedForSeller, DEFAULT_SELLER_TAX_RATE_ERROR } from '../utils/taxRate';
+import { formatTaxRate, validateTaxRateFor, calculateDeductAmount, getDeductRatePercent, describeDeductRate } from '../utils/taxRate';
 import { ApiRequestError } from '../utils/request';
 
 const visible = defineModel<boolean>({ required: true });
@@ -269,13 +280,29 @@ const batchSellerCompany = ref<'DEFAULT' | 'TECH'>('DEFAULT');
 const previewPage = ref(1);
 const previewPageSize = ref(10);
 
-// 税率是否可选取决于批次出票主体（可在解析后切换），因此在预览层动态叠加该校验
+// 税率是否可选取决于批次出票主体（可在解析后切换）+ 行票种，因此在预览层动态叠加该校验
 const previewRows = computed(() => parsedData.value.map(row => {
-  if (row.error || isTaxRateAllowedForSeller(normalizeTaxRate(row.taxRate), batchSellerCompany.value)) {
+  if (row.error) {
     return row;
   }
-  return { ...row, error: DEFAULT_SELLER_TAX_RATE_ERROR };
+  const taxRateError = validateTaxRateFor(row.taxRate, batchSellerCompany.value, normalizeInvoiceCategory(row.invoiceCategory));
+  return taxRateError ? { ...row, error: taxRateError } : row;
 }));
+
+// 预计扣除金额：按批次出票主体 + 行票种 + 行税率计算（扣除金额 = 开票金额 × 扣除费率）
+const rowDeductRate = (row: ParsedInvoiceRow): number | null => {
+  const taxRate = normalizeTaxRate(row.taxRate);
+  return taxRate ? getDeductRatePercent(taxRate, batchSellerCompany.value, normalizeInvoiceCategory(row.invoiceCategory)) : null;
+};
+const rowDeduct = (row: ParsedInvoiceRow): number | null => {
+  const normalizedAmount = normalizeAmount(String(row.amount ?? ''));
+  const amount = normalizedAmount === null ? NaN : Number(normalizedAmount);
+  const taxRate = normalizeTaxRate(row.taxRate);
+  if (!taxRate || !Number.isFinite(amount) || amount <= 0) return null;
+  return calculateDeductAmount(amount, taxRate, batchSellerCompany.value, normalizeInvoiceCategory(row.invoiceCategory));
+};
+const previewTotalDeduct = computed(() =>
+  Math.round(previewRows.value.reduce((sum, row) => sum + Math.round((rowDeduct(row) ?? 0) * 100), 0)) / 100);
 
 const paginatedParsedData = computed(() => {
   const start = (previewPage.value - 1) * previewPageSize.value;
@@ -682,5 +709,15 @@ const applyServerRowErrors = (errors: BatchInvoiceRowError[]) => {
     width: 100%;
     margin-left: 0 !important;
   }
+}
+
+.preview-deduct-total {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.preview-deduct-total strong {
+  color: var(--el-color-warning);
 }
 </style>

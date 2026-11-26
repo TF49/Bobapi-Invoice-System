@@ -139,7 +139,7 @@ describe('UserQuota', () => {
     expect(text).toContain('Idempotency-Key: idem-ORDER_20260828001')
     expect(text).toContain('"specification": "标准版"')
     expect(text).toContain('"unit": "项"')
-    expect(text).toContain('"deductedQuota": 500.00')
+    expect(text).toContain('"deductedQuota": 15.00')
   })
 
   it('renders batch submit request and row-level error examples', async () => {
@@ -175,7 +175,7 @@ describe('UserQuota', () => {
     let text = page.text()
     expect(text).toContain('invoiceCategory')
     expect(text).toContain('增值税专用发票 (专票)')
-    expect(text).toContain('3倍额度')
+    expect(text).toContain('税率 + 4%')
     expect(text).toContain('"invoiceCategory": "NORMAL"')
 
     const specialCategoryBtn = page.findAll('.category-btn').find((btn) => btn.text().includes('专票示例'))

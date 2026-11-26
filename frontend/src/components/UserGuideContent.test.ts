@@ -26,7 +26,7 @@ describe('UserGuideContent', () => {
 
   it('renders all sections in a single vertical scroll layout including seal document service', async () => {
     const w = await mountComponent()
-    expect(w.text()).toContain('额度申请指引')
+    expect(w.text()).toContain('余额充值指引')
     expect(w.text()).toContain('发票申请指引')
     expect(w.text()).toContain('证明文件盖章指引')
     expect(w.text()).toContain('常见问题速查')
@@ -43,7 +43,7 @@ describe('UserGuideContent', () => {
     expect(w.text()).toContain('Excel 批量导入')
 
     // 证明文件盖章指引
-    expect(w.text()).toContain('极简称心上传')
+    expect(w.text()).toContain('填写金额并上传')
     expect(w.text()).toContain('审核与加盖公章')
     expect(w.text()).toContain('在线查验与下载')
   })

@@ -159,7 +159,8 @@ class InvoiceServiceTest {
         assertThat(response.id()).isEqualTo(99L);
         assertThat(response.invoiceType()).isEqualTo("AI订阅服务费");
         assertThat(response.submissionType()).isEqualTo("MANUAL");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("200.00"), 99L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("6.00")), eq(99L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -178,7 +179,8 @@ class InvoiceServiceTest {
         org.mockito.ArgumentCaptor<Invoice> captor = org.mockito.ArgumentCaptor.forClass(Invoice.class);
         verify(invoiceMapper).insert(captor.capture());
         assertThat(captor.getValue().getSubmissionType()).isEqualTo("API");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("150.00"), 150L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("4.50")), eq(150L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -197,7 +199,8 @@ class InvoiceServiceTest {
 
         assertThat(response.id()).isEqualTo(100L);
         assertThat(response.invoiceType()).isEqualTo("计算服务费");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("300.00"), 100L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("9.00")), eq(100L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -216,7 +219,8 @@ class InvoiceServiceTest {
 
         assertThat(response.id()).isEqualTo(101L);
         assertThat(response.invoiceType()).isEqualTo("研发和技术服务");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("400.00"), 101L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("12.00")), eq(101L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -235,7 +239,8 @@ class InvoiceServiceTest {
 
         assertThat(response.id()).isEqualTo(102L);
         assertThat(response.invoiceType()).isEqualTo("信息系统服务");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("500.00"), 102L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("15.00")), eq(102L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -254,7 +259,8 @@ class InvoiceServiceTest {
 
         assertThat(response.id()).isEqualTo(103L);
         assertThat(response.invoiceType()).isEqualTo("AI算力");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("600.00"), 103L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("18.00")), eq(103L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -273,7 +279,8 @@ class InvoiceServiceTest {
 
         assertThat(response.id()).isEqualTo(104L);
         assertThat(response.invoiceType()).isEqualTo("网络技术服务");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("700.00"), 104L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("21.00")), eq(104L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -292,7 +299,8 @@ class InvoiceServiceTest {
 
         assertThat(response.id()).isEqualTo(105L);
         assertThat(response.invoiceType()).isEqualTo("资料打印服务费");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("600.00"), 105L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("18.00")), eq(105L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -339,7 +347,7 @@ class InvoiceServiceTest {
         assertThat(response.getBatchId()).isEqualTo(52L);
         assertThat(response.getItems()).hasSize(2);
         verify(invoiceMapper).insertBatch(anyList());
-        verify(userQuotaService).deductBatchQuota(8L, new BigDecimal("200.00"), 52L);
+        verify(userQuotaService).deductBatchQuota(8L, new BigDecimal("6.00"), 52L);
     }
 
     @Test
@@ -351,7 +359,7 @@ class InvoiceServiceTest {
         }).when(invoiceBatchMapper).insert(any(InvoiceBatch.class));
         when(invoiceMapper.insertBatch(anyList())).thenReturn(2);
         doThrow(new BusinessException(org.springframework.http.HttpStatus.BAD_REQUEST, 40002, "额度不足"))
-                .when(userQuotaService).deductBatchQuota(8L, new BigDecimal("200.00"), 53L);
+                .when(userQuotaService).deductBatchQuota(8L, new BigDecimal("6.00"), 53L);
 
         List<BatchInvoiceItemRequest> items = List.of(
                 batchItem(1, "同一抬头公司", "ABCDE12345678901", "100.00"),
@@ -363,7 +371,7 @@ class InvoiceServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("额度不足");
         verify(invoiceMapper).insertBatch(anyList());
-        verify(userQuotaService).deductBatchQuota(8L, new BigDecimal("200.00"), 53L);
+        verify(userQuotaService).deductBatchQuota(8L, new BigDecimal("6.00"), 53L);
     }
 
     @Test
@@ -416,7 +424,7 @@ class InvoiceServiceTest {
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<List<Invoice>> captor = org.mockito.ArgumentCaptor.forClass(List.class);
         verify(invoiceMapper).insertBatch(captor.capture());
-        verify(userQuotaService).deductBatchQuota(8L, new BigDecimal("120.50"), 50L);
+        verify(userQuotaService).deductBatchQuota(8L, new BigDecimal("3.62"), 50L);
         assertThat(captor.getValue()).first().satisfies(invoice -> {
             assertThat(invoice.getCompanyName()).isEqualTo("示例公司 A");
             assertThat(invoice.getTaxNumber()).isEqualTo("ABCDE12345678901");
@@ -570,6 +578,63 @@ class InvoiceServiceTest {
         assertThat(stats.totalAmount()).isEqualByComparingTo("1000.00");
         assertThat(stats.totalSettledAmount()).isEqualByComparingTo("1500.00");
         assertThat(stats.unsettledAmount()).isEqualByComparingTo("-500.00");
+    }
+
+    @Test
+    void dashboardStats_BuildsTaxRateBreakdownSealStatsAndFeeIncome() {
+        when(invoiceMapper.selectOverallStat()).thenReturn(new InvoiceMapper.OverallStat(
+                3L, 0L, 3L, new BigDecimal("1100.00"), BigDecimal.ZERO));
+        // 四大通道：普通普票 ¥1000 扣 ¥90（6% + 3%）；科技专票 ¥100 扣 ¥6（1% + 5%）
+        when(invoiceMapper.selectSellerCategorySummary()).thenReturn(new InvoiceMapper.SellerCategorySummary(
+                new BigDecimal("1000.00"), 2L, new BigDecimal("90.00"),
+                BigDecimal.ZERO, 0L, BigDecimal.ZERO,
+                BigDecimal.ZERO, 0L, BigDecimal.ZERO,
+                new BigDecimal("100.00"), 1L, new BigDecimal("6.00")));
+        when(invoiceMapper.selectTaxRateBreakdown()).thenReturn(List.of(
+                new InvoiceMapper.TaxRateBreakdownRow("TECH", "VAT_SPECIAL", "1%", 1L, new BigDecimal("100.00"), new BigDecimal("6.00")),
+                new InvoiceMapper.TaxRateBreakdownRow("DEFAULT", "NORMAL", "6%", 1L, new BigDecimal("600.00"), new BigDecimal("54.00")),
+                new InvoiceMapper.TaxRateBreakdownRow("DEFAULT", "NORMAL", "EXEMPT", 1L, new BigDecimal("400.00"), new BigDecimal("12.00"))));
+        com.invoice.mapper.SealDocumentMapper sealDocumentMapper = org.mockito.Mockito.mock(com.invoice.mapper.SealDocumentMapper.class);
+        when(sealDocumentMapper.selectSealServiceSummary()).thenReturn(new com.invoice.mapper.SealDocumentMapper.SealServiceSummary(
+                5L, 1L, 2L, 1L, 1L, new BigDecimal("5800.00"), new BigDecimal("70.00"), 2L, 1L, 1L));
+        service.setSealDocumentMapper(sealDocumentMapper);
+        when(invoiceMapper.selectUserInvoiceStats()).thenReturn(List.of());
+        when(invoiceMapper.selectAllTimelineStats()).thenReturn(List.of());
+        when(invoiceMapper.selectInvoiceTypeStats()).thenReturn(List.of());
+        when(invoiceMapper.selectTopCompanyStats()).thenReturn(List.of());
+        when(invoiceMapper.selectHourDistributionStats()).thenReturn(List.of());
+        when(invoiceMapper.selectDailyTrendStats()).thenReturn(List.of());
+        when(invoiceMapper.selectAmountRangeSummary()).thenReturn(
+                new InvoiceMapper.AmountRangeSummary(
+                        0L, BigDecimal.ZERO, 0L, BigDecimal.ZERO, 0L, BigDecimal.ZERO,
+                        0L, BigDecimal.ZERO, 0L, BigDecimal.ZERO));
+        when(userQuotaMapper.selectQuotaPoolSummary()).thenReturn(
+                new UserQuotaMapper.QuotaPoolSummary(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));
+        when(rechargeRequestMapper.countPendingRequests()).thenReturn(0L);
+
+        DashboardStats stats = service.getDashboardStats();
+
+        // 税率分布：按主体、票种排序，免税排在税率之前，平均扣除费率 = 扣款 ÷ 票面
+        assertThat(stats.taxRateStats()).extracting(DashboardStats.TaxRateStat::sellerCompany, DashboardStats.TaxRateStat::taxRate)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("DEFAULT", "EXEMPT"),
+                        org.assertj.core.groups.Tuple.tuple("DEFAULT", "6%"),
+                        org.assertj.core.groups.Tuple.tuple("TECH", "1%"));
+        assertThat(stats.taxRateStats().get(1).avgFeeRate()).isEqualByComparingTo("0.09");
+        assertThat(stats.taxRateStats().get(2).avgFeeRate()).isEqualByComparingTo("0.06");
+
+        // 盖章业务
+        assertThat(stats.sealServiceStats().feeIncome()).isEqualByComparingTo("70.00");
+        assertThat(stats.sealServiceStats().minFeeCount()).isEqualTo(2L);
+        assertThat(stats.sealServiceStats().rateFeeCount()).isEqualTo(1L);
+
+        // 扣费收入汇总：开票扣费 96 = 90 + 6；综合扣除费率 96 / 1100 = 8.73%；合计含盖章服务费 70
+        assertThat(stats.feeIncomeStats().invoiceFeeIncome()).isEqualByComparingTo("96.00");
+        assertThat(stats.feeIncomeStats().invoiceAmount()).isEqualByComparingTo("1100.00");
+        assertThat(stats.feeIncomeStats().invoiceCount()).isEqualTo(3L);
+        assertThat(stats.feeIncomeStats().effectiveFeeRate()).isEqualByComparingTo("0.0873");
+        assertThat(stats.feeIncomeStats().sealFeeIncome()).isEqualByComparingTo("70.00");
+        assertThat(stats.feeIncomeStats().totalIncome()).isEqualByComparingTo("166.00");
     }
 
     @Test
@@ -776,7 +841,7 @@ class InvoiceServiceTest {
                 new BigDecimal("200.00"), InvoiceService.FIXED_INVOICE_TYPE, "新备注", 1L);
 
         verify(userQuotaService).adjustQuotaForInvoiceAmountChange(
-                8L, new BigDecimal("100.00"), 14L, 1L);
+                8L, new BigDecimal("3.00"), 14L, 1L);
         verify(invoiceMapper).update(isNull(), any());
     }
 
@@ -901,7 +966,7 @@ class InvoiceServiceTest {
 
         assertThat(response).isNotNull();
         assertThat(response.status()).isEqualTo("CANCELLED");
-        verify(userQuotaService).refundQuota(userId, new BigDecimal("420.00"), invoiceId, "取消发票申请");
+        verify(userQuotaService).refundQuota(userId, new BigDecimal("12.60"), invoiceId, "取消发票申请");
     }
 
     @Test
@@ -921,7 +986,7 @@ class InvoiceServiceTest {
 
         assertThat(response).isNotNull();
         assertThat(response.status()).isEqualTo("CANCELLED");
-        verify(userQuotaService).refundQuota(ownerId, new BigDecimal("500.00"), invoiceId, "取消发票申请");
+        verify(userQuotaService).refundQuota(ownerId, new BigDecimal("15.00"), invoiceId, "取消发票申请");
     }
 
     @Test
@@ -1041,7 +1106,7 @@ class InvoiceServiceTest {
 
         InvoiceResponse response = service.confirmRedFlush(invoiceId, operatorId, "已作废处理");
         assertThat(response).isNotNull();
-        verify(userQuotaService).refundQuota(eq(8L), eq(new BigDecimal("150.00")), eq(invoiceId), org.mockito.ArgumentMatchers.contains("发票红冲退还额度"), eq(operatorId), eq("ADMIN"));
+        verify(userQuotaService).refundQuota(eq(8L), eq(new BigDecimal("4.50")), eq(invoiceId), org.mockito.ArgumentMatchers.contains("发票红冲退还额度"), eq(operatorId), eq("ADMIN"));
     }
 
     @Test
@@ -1056,7 +1121,7 @@ class InvoiceServiceTest {
 
         InvoiceResponse response = service.confirmRedFlush(invoiceId, operatorId, "开票员直接作废重开");
         assertThat(response).isNotNull();
-        verify(userQuotaService).refundQuota(eq(8L), eq(new BigDecimal("200.00")), eq(invoiceId), org.mockito.ArgumentMatchers.contains("发票红冲退还额度"), eq(operatorId), eq("ADMIN"));
+        verify(userQuotaService).refundQuota(eq(8L), eq(new BigDecimal("6.00")), eq(invoiceId), org.mockito.ArgumentMatchers.contains("发票红冲退还额度"), eq(operatorId), eq("ADMIN"));
     }
 
     @Test
@@ -1163,7 +1228,8 @@ class InvoiceServiceTest {
         );
 
         assertThat(response.invoiceCategory()).isEqualTo("NORMAL");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("100.00"), 501L);
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("3.00")), eq(501L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -1181,8 +1247,9 @@ class InvoiceServiceTest {
         );
 
         assertThat(response.taxRate()).isEqualTo("EXEMPT");
-        // 税率不影响额度扣除
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("100.00"), 901L);
+        // 免税按 0% 计：扣除费率 = 0% + 3% = 3%
+        verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("3.00")), eq(901L),
+                org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));
     }
 
     @Test
@@ -1204,6 +1271,34 @@ class InvoiceServiceTest {
         assertThat(service.normalizeTaxRate("免税")).isEqualTo("EXEMPT");
         assertThat(service.normalizeTaxRate("1")).isEqualTo("1%");
         assertThat(service.normalizeTaxRate(" 3％ ")).isEqualTo("3%");
+        assertThat(service.normalizeTaxRate("0.07")).isEqualTo("7%");
+        assertThat(service.normalizeTaxRate("0.1")).isEqualTo("10%");
+        assertThat(service.normalizeTaxRate("13")).isEqualTo("13%");
+        assertThat(service.normalizeTaxRate("14%")).isEqualTo("14%");
+        assertThat(service.validateTaxRate("14%")).isNotNull();
+        assertThat(service.validateTaxRate(service.normalizeTaxRate("6.5%"))).isNotNull();
+    }
+
+    @Test
+    void allowedTaxRatesFollowSellerCompanyAndInvoiceCategory() {
+        assertThat(InvoiceService.allowedTaxRates("DEFAULT", "NORMAL"))
+                .containsExactly("EXEMPT", "6%", "7%", "8%", "9%", "10%", "11%", "12%", "13%");
+        assertThat(InvoiceService.allowedTaxRates("DEFAULT", "VAT_SPECIAL"))
+                .containsExactly("6%", "7%", "8%", "9%", "10%", "11%", "12%", "13%");
+        assertThat(InvoiceService.allowedTaxRates("TECH", "NORMAL"))
+                .containsExactly("EXEMPT", "1%", "2%", "3%", "4%", "5%");
+        assertThat(InvoiceService.allowedTaxRates("TECH", "VAT_SPECIAL"))
+                .containsExactly("1%", "2%", "3%", "4%", "5%", "6%", "7%", "8%", "9%", "10%", "11%", "12%", "13%");
+    }
+
+    @Test
+    void validateTaxRateReturnsCombinationSpecificMessages() {
+        assertThat(service.validateTaxRate("5%", "DEFAULT", "NORMAL")).isEqualTo("普通公司普票仅支持免税、6%~13%");
+        assertThat(service.validateTaxRate("5%", "DEFAULT", "VAT_SPECIAL")).isEqualTo("普通公司专票仅支持 6%~13%");
+        assertThat(service.validateTaxRate("6%", "TECH", "NORMAL")).isEqualTo("科技公司普票仅支持免税、1%~5%");
+        assertThat(service.validateTaxRate("EXEMPT", "TECH", "VAT_SPECIAL")).isEqualTo("专票必须选择税率，不支持免税");
+        assertThat(service.validateTaxRate("13%", "TECH", "VAT_SPECIAL")).isNull();
+        assertThat(service.validateTaxRate("EXEMPT", "DEFAULT", "NORMAL")).isNull();
     }
 
     @Test
@@ -1211,7 +1306,7 @@ class InvoiceServiceTest {
         assertThatThrownBy(() -> service.createInvoice(
                 8L, "key-tax-rate-bad", "测试公司", "91110000MA00000001",
                 new BigDecimal("100.00"), "技术服务费", "NORMAL", "DEFAULT", null,
-                null, null, "13%"
+                null, null, "14%"
         )).isInstanceOfSatisfying(BusinessException.class, ex -> {
             assertThat(ex.getCode()).isEqualTo(40003);
             assertThat(ex.getMessage()).contains("税率");
@@ -1220,7 +1315,7 @@ class InvoiceServiceTest {
     }
 
     @Test
-    void defaultSellerCompanyRejectsNonExemptTaxRateForNormalAndSpecialInvoices() {
+    void defaultSellerCompanyRejectsRatesBelowSixPercent() {
         for (String category : List.of("NORMAL", "VAT_SPECIAL")) {
             for (String taxRate : List.of("1%", "3%", "5%")) {
                 assertThatThrownBy(() -> service.createInvoice(
@@ -1229,7 +1324,8 @@ class InvoiceServiceTest {
                         null, null, taxRate
                 )).isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getCode()).isEqualTo(40003);
-                    assertThat(ex.getMessage()).isEqualTo("普通公司仅支持免税，1%、3%、5% 税率仅科技公司可选");
+                    assertThat(ex.getMessage()).isEqualTo("NORMAL".equals(category)
+                            ? "普通公司普票仅支持免税、6%~13%" : "普通公司专票仅支持 6%~13%");
                 });
             }
         }
@@ -1237,7 +1333,47 @@ class InvoiceServiceTest {
     }
 
     @Test
-    void defaultSellerCompanySpecialInvoiceAcceptsExempt() {
+    void defaultSellerCompanyAcceptsSixToThirteenPercent() {
+        when(invoiceMapper.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            Invoice inv = invocation.getArgument(0);
+            inv.setId(905L);
+            return 1;
+        }).when(invoiceMapper).insert(any(Invoice.class));
+
+        InvoiceResponse response = service.createInvoice(
+                8L, "key-default-normal-9", "测试公司", "91110000MA00000001",
+                new BigDecimal("100.00"), "技术服务费", "NORMAL", "DEFAULT", null,
+                null, null, "9%"
+        );
+
+        assertThat(response.taxRate()).isEqualTo("9%");
+        // 扣除费率 = 税率 9% + 加点 3% = 12%
+        assertThat(response.feeRate()).isEqualByComparingTo(new BigDecimal("0.1200"));
+        assertThat(response.deductedQuota()).isEqualByComparingTo(new BigDecimal("12.00"));
+        verify(userQuotaService).deductQuota(8L, new BigDecimal("12.00"), 905L,
+                "开票扣除 (普通公司普票，税率 9% + 3% = 扣除费率 12%)");
+    }
+
+    @Test
+    void specialInvoiceRequiresTaxRateAndRejectsExempt() {
+        for (String seller : List.of("DEFAULT", "TECH")) {
+            for (String taxRate : java.util.Arrays.asList(null, "", "免税", "EXEMPT")) {
+                assertThatThrownBy(() -> service.createInvoice(
+                        8L, "key-special-exempt-" + seller + taxRate, "测试公司", "91110000MA00000001",
+                        new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", seller, null,
+                        null, null, taxRate
+                )).isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(40003);
+                    assertThat(ex.getMessage()).isEqualTo("专票必须选择税率，不支持免税");
+                });
+            }
+        }
+        verify(invoiceMapper, never()).insert(any(Invoice.class));
+    }
+
+    @Test
+    void techSellerCompanySpecialInvoiceAcceptsThirteenPercent() {
         when(invoiceMapper.selectOne(any())).thenReturn(null);
         doAnswer(invocation -> {
             Invoice inv = invocation.getArgument(0);
@@ -1246,22 +1382,35 @@ class InvoiceServiceTest {
         }).when(invoiceMapper).insert(any(Invoice.class));
 
         InvoiceResponse response = service.createInvoice(
-                8L, "key-default-special-exempt", "测试公司", "91110000MA00000001",
-                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "DEFAULT", null,
-                null, null, "免税"
+                8L, "key-tech-special-13", "测试公司", "91110000MA00000001",
+                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "TECH", null,
+                null, null, "13%"
         );
 
-        assertThat(response.taxRate()).isEqualTo("EXEMPT");
+        assertThat(response.taxRate()).isEqualTo("13%");
     }
 
     @Test
-    void openApiRejectsNonExemptTaxRateForDefaultSellerCompany() {
+    void openApiRejectsUnsupportedTaxRateForDefaultSellerCompany() {
         assertThatThrownBy(() -> service.createOpenInvoice(
                 8L, "out-default-6", null, "测试公司", "91110000MA00000001",
                 new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "DEFAULT", null,
                 null, null, "5%"
         )).isInstanceOfSatisfying(BusinessException.class,
                 ex -> assertThat(ex.getCode()).isEqualTo(40003));
+        verify(invoiceMapper, never()).insert(any(Invoice.class));
+    }
+
+    @Test
+    void openApiRejectsSpecialInvoiceWithoutTaxRate() {
+        assertThatThrownBy(() -> service.createOpenInvoice(
+                8L, "out-special-no-rate", null, "测试公司", "91110000MA00000001",
+                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "TECH", null,
+                null, null, null
+        )).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getCode()).isEqualTo(40003);
+            assertThat(ex.getMessage()).isEqualTo("专票必须选择税率，不支持免税");
+        });
         verify(invoiceMapper, never()).insert(any(Invoice.class));
     }
 
@@ -1286,7 +1435,7 @@ class InvoiceServiceTest {
     }
 
     @Test
-    void specialVatInvoiceDeducts3xQuota() {
+    void specialVatInvoiceDeductsTaxRatePlusFourPercent() {
         when(invoiceMapper.selectOne(any())).thenReturn(null);
         doAnswer(invocation -> {
             Invoice inv = invocation.getArgument(0);
@@ -1296,33 +1445,40 @@ class InvoiceServiceTest {
 
         InvoiceResponse response = service.createInvoice(
                 8L, "key-special-3x", "测试公司", "91110000MA00000002",
-                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "专票备注"
+                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "DEFAULT", "专票备注",
+                null, null, "6%"
         );
 
         assertThat(response.invoiceCategory()).isEqualTo("VAT_SPECIAL");
         // 专票扣除 3 倍额度：100.00 * 3 = 300.00
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("300.00"), 502L, "开票扣除 (专票3倍额度)");
+        verify(userQuotaService).deductQuota(8L, new BigDecimal("10.00"), 502L, "开票扣除 (普通公司专票，税率 6% + 4% = 扣除费率 10%)");
     }
 
     @Test
-    void cancellingSpecialVatInvoiceRefunds3xQuota() {
+    void cancellingSpecialVatInvoiceRefundsRecordedDeductAmount() {
         Invoice invoice = invoice(503L, 8L, "PENDING");
         invoice.setAmount(new BigDecimal("100.00"));
         invoice.setInvoiceCategory("VAT_SPECIAL");
+        invoice.setTaxRate("6%");
+        invoice.setFeeRate(new BigDecimal("0.1000"));
+        invoice.setDeductedQuota(new BigDecimal("9.00")); // 开票时实际扣除金额，退还时原样退回（不按当前费率重算）
         when(invoiceMapper.selectById(503L)).thenReturn(invoice);
         when(invoiceMapper.update(any(), any())).thenReturn(1);
 
         service.cancelInvoice(503L, 8L);
 
         // 取消专票退还 3 倍额度：300.00
-        verify(userQuotaService).refundQuota(8L, new BigDecimal("300.00"), 503L, "取消发票申请");
+        verify(userQuotaService).refundQuota(8L, new BigDecimal("9.00"), 503L, "取消发票申请");
     }
 
     @Test
-    void confirmingRedFlushOnSpecialVatInvoiceRefunds3xQuota() {
+    void confirmingRedFlushOnSpecialVatInvoiceRefundsRecordedDeductAmount() {
         Invoice invoice = invoice(504L, 8L, "COMPLETED");
         invoice.setAmount(new BigDecimal("100.00"));
         invoice.setInvoiceCategory("VAT_SPECIAL");
+        invoice.setTaxRate("6%");
+        invoice.setFeeRate(new BigDecimal("0.1000"));
+        invoice.setDeductedQuota(new BigDecimal("9.00")); // 开票时实际扣除金额，退还时原样退回（不按当前费率重算）
         invoice.setRedFlushStatus("PENDING");
         when(invoiceMapper.selectById(504L)).thenReturn(invoice);
         when(invoiceMapper.update(any(), any())).thenReturn(1);
@@ -1330,11 +1486,11 @@ class InvoiceServiceTest {
         service.confirmRedFlush(504L, 1L, "冲红完成");
 
         // 红冲专票退还 3 倍额度：300.00
-        verify(userQuotaService).refundQuota(eq(8L), eq(new BigDecimal("300.00")), eq(504L), any(), eq(1L), eq("ADMIN"));
+        verify(userQuotaService).refundQuota(eq(8L), eq(new BigDecimal("9.00")), eq(504L), any(), eq(1L), eq("ADMIN"));
     }
 
     @Test
-    void techCompanyNormalInvoiceDeducts4PercentQuota() {
+    void techCompanyNormalInvoiceDeductsTaxRatePlusFourPercent() {
         when(invoiceMapper.selectOne(any())).thenReturn(null);
         doAnswer(invocation -> {
             Invoice inv = invocation.getArgument(0);
@@ -1350,13 +1506,13 @@ class InvoiceServiceTest {
         assertThat(response.invoiceCategory()).isEqualTo("NORMAL");
         assertThat(response.sellerCompany()).isEqualTo("TECH");
         assertThat(response.feeRate()).isEqualByComparingTo(new BigDecimal("0.0400"));
-        // 科技公司普票扣除额度：100.00 * 4 / 3 = 133.33
-        assertThat(response.deductedQuota()).isEqualByComparingTo(new BigDecimal("133.33"));
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("133.33"), 601L, "开票扣除 (科技公司普票, 费率4%)");
+        // 科技公司普票免税：100.00 × (0% + 4%) = 4.00
+        assertThat(response.deductedQuota()).isEqualByComparingTo(new BigDecimal("4.00"));
+        verify(userQuotaService).deductQuota(8L, new BigDecimal("4.00"), 601L, "开票扣除 (科技公司普票，免税 + 4% = 扣除费率 4%)");
     }
 
     @Test
-    void techCompanySpecialVatInvoiceDeducts10PercentQuota() {
+    void techCompanySpecialVatInvoiceDeductsTaxRatePlusFivePercent() {
         when(invoiceMapper.selectOne(any())).thenReturn(null);
         doAnswer(invocation -> {
             Invoice inv = invocation.getArgument(0);
@@ -1366,15 +1522,16 @@ class InvoiceServiceTest {
 
         InvoiceResponse response = service.createInvoice(
                 8L, "key-tech-special", "测试公司", "91110000MA00000004",
-                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "TECH", "科技公司专票备注"
+                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "TECH", "科技公司专票备注",
+                null, null, "1%"
         );
 
         assertThat(response.invoiceCategory()).isEqualTo("VAT_SPECIAL");
         assertThat(response.sellerCompany()).isEqualTo("TECH");
-        assertThat(response.feeRate()).isEqualByComparingTo(new BigDecimal("0.1000"));
-        // 科技公司专票扣除额度：100.00 * 10 / 3 = 333.33
-        assertThat(response.deductedQuota()).isEqualByComparingTo(new BigDecimal("333.33"));
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("333.33"), 602L, "开票扣除 (科技公司专票, 费率10%)");
+        assertThat(response.feeRate()).isEqualByComparingTo(new BigDecimal("0.0600"));
+        // 科技公司专票 1%：100.00 × (1% + 5%) = 6.00
+        assertThat(response.deductedQuota()).isEqualByComparingTo(new BigDecimal("6.00"));
+        verify(userQuotaService).deductQuota(8L, new BigDecimal("6.00"), 602L, "开票扣除 (科技公司专票，税率 1% + 5% = 扣除费率 6%)");
     }
 
     @Test
@@ -1383,14 +1540,14 @@ class InvoiceServiceTest {
         invoice.setAmount(new BigDecimal("100.00"));
         invoice.setInvoiceCategory("VAT_SPECIAL");
         invoice.setSellerCompany("TECH");
-        invoice.setDeductedQuota(new BigDecimal("333.33"));
+        invoice.setDeductedQuota(new BigDecimal("10.00"));
         when(invoiceMapper.selectById(603L)).thenReturn(invoice);
         when(invoiceMapper.update(any(), any())).thenReturn(1);
 
         service.cancelInvoice(603L, 8L);
 
-        // 取消科技专票精确退还原扣除额度：333.33
-        verify(userQuotaService).refundQuota(8L, new BigDecimal("333.33"), 603L, "取消发票申请");
+        // 取消科技专票按开票时实际扣除金额原样退还
+        verify(userQuotaService).refundQuota(8L, new BigDecimal("10.00"), 603L, "取消发票申请");
     }
 
     @Test
@@ -1399,15 +1556,15 @@ class InvoiceServiceTest {
         invoice.setAmount(new BigDecimal("100.00"));
         invoice.setInvoiceCategory("NORMAL");
         invoice.setSellerCompany("TECH");
-        invoice.setDeductedQuota(new BigDecimal("133.33"));
+        invoice.setDeductedQuota(new BigDecimal("4.00"));
         invoice.setRedFlushStatus("PENDING");
         when(invoiceMapper.selectById(604L)).thenReturn(invoice);
         when(invoiceMapper.update(any(), any())).thenReturn(1);
 
         service.confirmRedFlush(604L, 1L, "冲红完成");
 
-        // 红冲科技普票精确退还原扣除额度：133.33
-        verify(userQuotaService).refundQuota(eq(8L), eq(new BigDecimal("133.33")), eq(604L), any(), eq(1L), eq("ADMIN"));
+        // 红冲科技普票按开票时实际扣除金额原样退还
+        verify(userQuotaService).refundQuota(eq(8L), eq(new BigDecimal("4.00")), eq(604L), any(), eq(1L), eq("ADMIN"));
     }
 
     @Test
@@ -1419,10 +1576,11 @@ class InvoiceServiceTest {
         when(invoiceMapper.update(any(), any())).thenReturn(1);
 
         service.adminUpdateInvoice(505L, "新公司", "91110000MA00000003",
-                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "改专票", 1L);
+                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "DEFAULT", "改专票", 1L,
+                null, null, "6%");
 
         // 额度从 100 变 300，差额为 +200.00
-        verify(userQuotaService).adjustQuotaForInvoiceAmountChange(8L, new BigDecimal("200.00"), 505L, 1L);
+        verify(userQuotaService).adjustQuotaForInvoiceAmountChange(8L, new BigDecimal("7.00"), 505L, 1L);
     }
 
     @Test
@@ -1436,11 +1594,12 @@ class InvoiceServiceTest {
 
         InvoiceResponse response = service.createInvoice(
                 8L, "key-chinese-alias", "测试公司", "91110000MA00000004",
-                new BigDecimal("100.00"), "技术服务费", "专票", "别名测试"
+                new BigDecimal("100.00"), "技术服务费", "专票", "DEFAULT", "别名测试",
+                null, null, "13%"
         );
 
         assertThat(response.invoiceCategory()).isEqualTo("VAT_SPECIAL");
-        verify(userQuotaService).deductQuota(8L, new BigDecimal("300.00"), 506L, "开票扣除 (专票3倍额度)");
+        verify(userQuotaService).deductQuota(8L, new BigDecimal("17.00"), 506L, "开票扣除 (普通公司专票，税率 13% + 4% = 扣除费率 17%)");
     }
 
     @Test
@@ -1457,7 +1616,8 @@ class InvoiceServiceTest {
 
         assertThatThrownBy(() -> service.createInvoice(
                 8L, "key-repeat-cat-mismatch", "测试公司", "91110000MA00000005",
-                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", null
+                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "DEFAULT", null,
+                null, null, "6%"
         )).isInstanceOfSatisfying(BusinessException.class, ex -> {
             assertThat(ex.getCode()).isEqualTo(40902);
             assertThat(ex.getMessage()).contains("Idempotency-Key 已用于其他发票申请");
@@ -1488,9 +1648,9 @@ class InvoiceServiceTest {
         assertThat(response.userId()).isEqualTo(99L);
         verify(userQuotaService).deductQuota(
                 org.mockito.ArgumentMatchers.eq(99L),
-                org.mockito.ArgumentMatchers.eq(new BigDecimal("100.00")),
+                org.mockito.ArgumentMatchers.eq(new BigDecimal("3.00")),
                 org.mockito.ArgumentMatchers.eq(601L),
-                org.mockito.ArgumentMatchers.contains("管理员代提交"),
+                org.mockito.ArgumentMatchers.contains("管理员代提交, 普通公司普票，免税 + 3% = 扣除费率 3%"),
                 org.mockito.ArgumentMatchers.eq(1L),
                 org.mockito.ArgumentMatchers.eq("ADMIN")
         );
@@ -1517,26 +1677,35 @@ class InvoiceServiceTest {
     }
 
     @Test
-    void batchRejectsNonExemptTaxRateRowsForDefaultSellerCompany() {
+    void batchRejectsTaxRateRowsOutsideSellerAndCategoryRange() {
         BatchInvoiceItemRequest defaultRow = batchItem(2, "普通公司抬头", "ABCDE12345678901", "100.00");
         defaultRow.setTaxRate("3%");
         BatchInvoiceItemRequest techRow = batchItem(3, "科技公司抬头", "ABCDE12345678902", "100.00");
         techRow.setSellerCompany("TECH");
         techRow.setTaxRate("3%");
+        BatchInvoiceItemRequest specialRow = batchItem(4, "专票抬头", "ABCDE12345678903", "100.00");
+        specialRow.setInvoiceCategory("VAT_SPECIAL");
 
         assertThatThrownBy(() -> service.createInvoicesBatch(
-                8L, "batch-default-tax-rate-1", List.of(defaultRow, techRow)))
-                .isInstanceOfSatisfying(BatchValidationException.class, exception ->
-                        assertThat(exception.getErrors()).singleElement().satisfies(error -> {
-                            assertThat(error.rowNumber()).isEqualTo(2);
-                            assertThat(error.field()).isEqualTo("taxRate");
-                            assertThat(error.message()).isEqualTo("普通公司仅支持免税，1%、3%、5% 税率仅科技公司可选");
-                        }));
+                8L, "batch-default-tax-rate-1", List.of(defaultRow, techRow, specialRow)))
+                .isInstanceOfSatisfying(BatchValidationException.class, exception -> {
+                    assertThat(exception.getErrors()).hasSize(2);
+                    assertThat(exception.getErrors().get(0)).satisfies(error -> {
+                        assertThat(error.rowNumber()).isEqualTo(2);
+                        assertThat(error.field()).isEqualTo("taxRate");
+                        assertThat(error.message()).isEqualTo("普通公司普票仅支持免税、6%~13%");
+                    });
+                    assertThat(exception.getErrors().get(1)).satisfies(error -> {
+                        assertThat(error.rowNumber()).isEqualTo(4);
+                        assertThat(error.field()).isEqualTo("taxRate");
+                        assertThat(error.message()).isEqualTo("专票必须选择税率，不支持免税");
+                    });
+                });
         verify(invoiceMapper, never()).insertBatch(anyList());
     }
 
     @Test
-    void adminUpdateRejectsNonExemptTaxRateForDefaultSellerCompany() {
+    void adminUpdateRejectsUnsupportedTaxRateForDefaultSellerCompany() {
         Invoice pending = invoice(705L, 8L, "PENDING");
         pending.setSellerCompany("TECH");
         pending.setTaxRate("5%");
@@ -1558,12 +1727,30 @@ class InvoiceServiceTest {
         when(invoiceMapper.selectById(706L)).thenReturn(pending);
         when(invoiceMapper.update(any(), any())).thenReturn(1);
 
-        // 未传税率时原 5% 与普通公司不兼容，应自动回落为免税而非报错
+        // 未传税率时原 5% 与普通公司普票不兼容，应自动回落为免税而非报错
         service.adminUpdateInvoice(
                 706L, "示例公司", "ABCDEFGHIJKLMNO", new BigDecimal("100.00"), "技术服务费",
                 "NORMAL", "DEFAULT", null, 1L, null, null, null);
 
         verify(invoiceMapper).update(any(), any());
+    }
+
+    @Test
+    void adminUpdateRequiresTaxRateForLegacyExemptSpecialInvoice() {
+        Invoice legacy = invoice(707L, 8L, "PENDING");
+        legacy.setInvoiceCategory("VAT_SPECIAL");
+        legacy.setTaxRate("EXEMPT");
+        when(invoiceMapper.selectById(707L)).thenReturn(legacy);
+
+        // 历史免税专票：未传税率时不自动改值，提示必须选择税率
+        assertThatThrownBy(() -> service.adminUpdateInvoice(
+                707L, "示例公司", "ABCDEFGHIJKLMNO", new BigDecimal("100.00"), "技术服务费",
+                "VAT_SPECIAL", "DEFAULT", null, 1L, null, null, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(40003);
+                    assertThat(ex.getMessage()).isEqualTo("专票必须选择税率，不支持免税");
+                });
+        verify(invoiceMapper, never()).update(any(), any());
     }
 
     @Test
@@ -1580,7 +1767,7 @@ class InvoiceServiceTest {
                 new BigDecimal("200.00"), "技术服务费", "NORMAL", "已开票金额修改", 1L);
 
         verify(userQuotaService).adjustQuotaForInvoiceAmountChange(
-                8L, new BigDecimal("100.00"), 702L, 1L);
+                8L, new BigDecimal("3.00"), 702L, 1L);
     }
 
     @Test
@@ -1595,13 +1782,13 @@ class InvoiceServiceTest {
         inv1.setInvoiceCategory("NORMAL");
         inv1.setSellerCompany("TECH");
         inv1.setFeeRate(new BigDecimal("0.0400"));
-        inv1.setDeductedQuota(new BigDecimal("133.33"));
+        inv1.setDeductedQuota(new BigDecimal("4.00"));
 
         Invoice inv2 = batchInvoice(802L, 88L, 2, "科技公司B", "91110000MA00000089", "100.00");
         inv2.setInvoiceCategory("VAT_SPECIAL");
         inv2.setSellerCompany("TECH");
-        inv2.setFeeRate(new BigDecimal("0.1000"));
-        inv2.setDeductedQuota(new BigDecimal("333.33"));
+        inv2.setFeeRate(new BigDecimal("0.0800"));
+        inv2.setDeductedQuota(new BigDecimal("8.00"));
         when(invoiceMapper.selectByBatchId(88L)).thenReturn(List.of(inv1, inv2));
 
         BatchInvoiceItemRequest item1 = batchItem(1, "科技公司A", "91110000MA00000088", "100.00");
@@ -1611,6 +1798,7 @@ class InvoiceServiceTest {
         BatchInvoiceItemRequest item2 = batchItem(2, "科技公司B", "91110000MA00000089", "100.00");
         item2.setSellerCompany("TECH");
         item2.setInvoiceCategory("VAT_SPECIAL");
+        item2.setTaxRate("3%");
 
         service.createInvoicesBatch(8L, "batch-tech-01", List.of(item1, item2));
 
@@ -1620,18 +1808,18 @@ class InvoiceServiceTest {
         List<Invoice> captured = captor.getValue();
         assertThat(captured).hasSize(2);
 
-        // 第 1 笔：科技普票 100 * 4/3 = 133.33
+        // 第 1 笔：科技普票免税 100 × (0% + 4%) = 4.00
         assertThat(captured.get(0).getSellerCompany()).isEqualTo("TECH");
         assertThat(captured.get(0).getFeeRate()).isEqualByComparingTo("0.0400");
-        assertThat(captured.get(0).getDeductedQuota()).isEqualByComparingTo("133.33");
+        assertThat(captured.get(0).getDeductedQuota()).isEqualByComparingTo("4.00");
 
-        // 第 2 笔：科技专票 100 * 10/3 = 333.33
+        // 第 2 笔：科技专票 3% → 100 × (3% + 5%) = 8.00
         assertThat(captured.get(1).getSellerCompany()).isEqualTo("TECH");
-        assertThat(captured.get(1).getFeeRate()).isEqualByComparingTo("0.1000");
-        assertThat(captured.get(1).getDeductedQuota()).isEqualByComparingTo("333.33");
+        assertThat(captured.get(1).getFeeRate()).isEqualByComparingTo("0.0800");
+        assertThat(captured.get(1).getDeductedQuota()).isEqualByComparingTo("8.00");
 
-        // 批量总额度扣除：133.33 + 333.33 = 466.66
-        verify(userQuotaService).deductBatchQuota(8L, new BigDecimal("466.66"), 88L);
+        // 批量总扣除：4.00 + 8.00 = 12.00
+        verify(userQuotaService).deductBatchQuota(8L, new BigDecimal("12.00"), 88L);
     }
 
     @Test
@@ -1660,6 +1848,43 @@ class InvoiceServiceTest {
 
         InvoiceResponse response = InvoiceResponse.from(invoice);
         assertThat(response.feeRate()).isEqualByComparingTo(new BigDecimal("0.1000"));
-        assertThat(response.deductedQuota()).isEqualByComparingTo(new BigDecimal("333.33"));
+        assertThat(response.deductedQuota()).isEqualByComparingTo(new BigDecimal("10.00"));
+    }
+
+    @Test
+    void feeRateIsTaxRatePlusMarkupForEveryCombination() {
+        assertThat(service.calculateFeeRate("NORMAL", "DEFAULT", "EXEMPT")).isEqualByComparingTo("0.03");
+        assertThat(service.calculateFeeRate("NORMAL", "DEFAULT", "6%")).isEqualByComparingTo("0.09");
+        assertThat(service.calculateFeeRate("NORMAL", "DEFAULT", "13%")).isEqualByComparingTo("0.16");
+        assertThat(service.calculateFeeRate("VAT_SPECIAL", "DEFAULT", "6%")).isEqualByComparingTo("0.10");
+        assertThat(service.calculateFeeRate("VAT_SPECIAL", "DEFAULT", "13%")).isEqualByComparingTo("0.17");
+        assertThat(service.calculateFeeRate("NORMAL", "TECH", "EXEMPT")).isEqualByComparingTo("0.04");
+        assertThat(service.calculateFeeRate("NORMAL", "TECH", "5%")).isEqualByComparingTo("0.09");
+        assertThat(service.calculateFeeRate("VAT_SPECIAL", "TECH", "1%")).isEqualByComparingTo("0.06");
+        assertThat(service.calculateFeeRate("VAT_SPECIAL", "TECH", "13%")).isEqualByComparingTo("0.18");
+        assertThat(service.calculateDeductAmount(new BigDecimal("100.00"), "VAT_SPECIAL", "TECH", "1%"))
+                .isEqualByComparingTo("6.00");
+        // 极小金额四舍五入为 0 时按最低 ¥0.01 扣除
+        assertThat(service.calculateDeductAmount(new BigDecimal("0.01"), "NORMAL", "DEFAULT", "EXEMPT"))
+                .isEqualByComparingTo("0.01"); // 极小金额最低扣 ¥0.01
+    }
+
+    @Test
+    void adminUpdateKeepsOriginalDeductionWhenBillingFieldsUnchanged() {
+        Invoice legacy = invoice(708L, 8L, "PENDING");
+        legacy.setAmount(new BigDecimal("100.00"));
+        legacy.setInvoiceCategory("NORMAL");
+        legacy.setSellerCompany("DEFAULT");
+        legacy.setTaxRate("EXEMPT");
+        legacy.setFeeRate(new BigDecimal("0.0300"));
+        legacy.setDeductedQuota(new BigDecimal("2.50")); // 历史扣费与当前公式不同
+        when(invoiceMapper.selectById(708L)).thenReturn(legacy);
+        when(invoiceMapper.update(any(), any())).thenReturn(1);
+
+        // 只改抬头和备注：不重算扣费、不补扣也不退还
+        service.adminUpdateInvoice(708L, "新抬头公司", "ABCDEFGHIJKLMNO", new BigDecimal("100.00"), "技术服务费",
+                "NORMAL", "DEFAULT", "只改备注", 1L, null, null, "EXEMPT");
+
+        verify(userQuotaService, never()).adjustQuotaForInvoiceAmountChange(any(), any(), any(), any());
     }
 }

@@ -11,12 +11,12 @@
               <span class="hero-icon"><Reading /></span>
               <div class="hero-info">
                 <h2>系统操作指引与帮助中心</h2>
-                <p>极简掌握额度充值折算与发票开具全流程。</p>
+                <p>极简掌握余额充值与发票开具扣费全流程。</p>
               </div>
             </div>
             <div class="hero-shortcuts">
               <el-button type="primary" plain :icon="Wallet" @click="router.push('/user/quota')">
-                前往额度充值
+                前往余额充值
               </el-button>
               <el-button type="primary" plain :icon="DocumentChecked" @click="router.push('/user/documents')">
                 前往文件盖章

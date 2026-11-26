@@ -44,11 +44,12 @@ public class OpenSealDocumentController {
     }
 
     /**
-     * 上传待盖章文件（扣除单次盖章服务费）
+     * 上传待盖章文件，必须传文件金额 sealAmount；服务费 = max(10 元, 文件金额 × 1%)
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<OpenSealDocumentResponse> uploadSourceDocument(
             @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "sealAmount", required = false) String sealAmount,
             @RequestHeader("Idempotency-Key")
             @Pattern(regexp = "^[A-Za-z0-9._:-]{16,64}$", message = "Idempotency-Key 格式不正确")
             String idempotencyKey,
@@ -57,7 +58,7 @@ public class OpenSealDocumentController {
                 30, Duration.ofMinutes(1), 42901, "上传过于频繁，请稍后再试");
         try {
             SealDocumentService.UploadResult result =
-                    sealDocumentService.uploadSourceDocument(principal.userId(), file, idempotencyKey);
+                    sealDocumentService.uploadSourceDocument(principal.userId(), file, sealAmount, idempotencyKey);
             String message = result.duplicate()
                     ? "重复请求，已返回首次上传的记录，未重复扣费"
                     : "文件上传成功，等待盖章处理";

@@ -367,6 +367,24 @@ public interface InvoiceMapper extends BaseMapper<Invoice> {
             "WHERE deleted = 0 AND status = 'COMPLETED' AND (red_flush_status IS NULL OR red_flush_status != 'COMPLETED')")
     SellerCategorySummary selectSellerCategorySummary();
 
+    /**
+     * 按出票主体 × 票种 × 税率统计已开票（未红冲）的张数、票面金额与实际扣款，口径与四大通道一致
+     */
+    @Select("SELECT UPPER(TRIM(COALESCE(seller_company, 'DEFAULT'))) AS sellerCompany, " +
+            "CASE WHEN UPPER(TRIM(COALESCE(invoice_category, 'NORMAL'))) = 'VAT_SPECIAL' THEN 'VAT_SPECIAL' ELSE 'NORMAL' END AS invoiceCategory, " +
+            "COALESCE(NULLIF(TRIM(tax_rate), ''), 'EXEMPT') AS taxRate, " +
+            "COUNT(*) AS count, " +
+            "COALESCE(SUM(amount), 0) AS amount, " +
+            "COALESCE(SUM(deducted_quota), 0) AS deductedAmount " +
+            "FROM invoice " +
+            "WHERE deleted = 0 AND status = 'COMPLETED' AND (red_flush_status IS NULL OR red_flush_status != 'COMPLETED') " +
+            "GROUP BY sellerCompany, invoiceCategory, taxRate")
+    List<TaxRateBreakdownRow> selectTaxRateBreakdown();
+
+    record TaxRateBreakdownRow(String sellerCompany, String invoiceCategory, String taxRate,
+                               Long count, BigDecimal amount, BigDecimal deductedAmount) {
+    }
+
     record ChannelStat(
             String channel,
             Long count,

@@ -56,19 +56,19 @@ describe('RechargeRequestDialog', () => {
     expect(dialog.find('.proof-preview-card').exists()).toBe(false)
   })
 
-  it('calculates the quota from the fee at a fixed three percent rate', async () => {
+  it('credits the invoice balance one-to-one with the paid fee', async () => {
     const dialog = await mountDialog(true)
     const feeInput = dialog.findComponent({ name: 'ElInputNumber' })
 
     feeInput.vm.$emit('update:modelValue', 300)
     await flushPromises()
 
-    expect(dialog.find('.conversion-result strong').text()).toContain('10,000.00')
+    expect(dialog.find('.conversion-result strong').text()).toContain('300.00')
 
     feeInput.vm.$emit('update:modelValue', 100)
     await flushPromises()
 
-    expect(dialog.find('.conversion-result strong').text()).toContain('3,333.33')
+    expect(dialog.find('.conversion-result strong').text()).toContain('100.00')
   })
 
   it('submits only the fee amount as the user-controlled monetary value', async () => {

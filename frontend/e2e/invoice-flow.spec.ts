@@ -5,7 +5,8 @@ import { fileURLToPath } from 'url'
 // ─── 测试配置常量 ───────────────────────────────────────────────────────────
 const BASE_URL   = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:8080'
 const API_URL    = process.env.PLAYWRIGHT_API_URL || 'http://localhost:9090/api'
-const ADMIN_USER = { username: 'admin', password: 'admin123' }
+// 管理员账号从环境变量读取（本地 admin 密码已由 V9 迁移改为高强度密码，不写入代码）
+const ADMIN_USER = { username: process.env.E2E_ADMIN_USERNAME || 'admin', password: process.env.E2E_ADMIN_PASSWORD || 'admin123' }
 const TEST_USER  = { username: 'user',  password: 'user123'  }
 const FIXTURE_PNG = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

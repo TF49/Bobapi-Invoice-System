@@ -67,7 +67,12 @@ public class SealDocument {
     private Long sealedFileSize;
     
     /**
-     * 服务费(固定 10.00 元)
+     * 文件金额（元，用户填写；V37 之前的记录为空）
+     */
+    private BigDecimal sealAmount;
+
+    /**
+     * 实际扣除的服务费（元）= max(10, 文件金额 × 1%)；撤销 / 驳回时按此原样退还
      */
     private BigDecimal feeAmount;
     

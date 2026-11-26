@@ -72,7 +72,7 @@ export const INVOICE_EXPORT_FIELDS: ReadonlyArray<InvoiceExportField> = [
   { key: 'unit', label: '单位', width: 8, value: (i) => i.unit || '' },
   { key: 'taxRate', label: '税率', width: 8, value: (i) => formatTaxRate(i.taxRate) },
   { key: 'amount', label: '开票金额', defaultChecked: true, numeric: true, width: 14, value: (i) => toAmount(i.amount) },
-  { key: 'deductedQuota', label: '扣减额度', numeric: true, width: 14, value: (i) => toAmount(i.deductedQuota) },
+  { key: 'deductedQuota', label: '扣除金额', numeric: true, width: 14, value: (i) => toAmount(i.deductedQuota) },
   { key: 'sellerCompany', label: '出票主体', width: 10, value: (i) => (i.sellerCompany === 'TECH' ? '科技公司' : '普通公司') },
   { key: 'invoiceCategory', label: '票种', width: 8, value: (i) => (i.invoiceCategory === 'VAT_SPECIAL' ? '专票' : '普票') },
   { key: 'invoiceType', label: '开票类型', defaultChecked: true, width: 16, value: (i) => i.invoiceType || '' },

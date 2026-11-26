@@ -33,7 +33,7 @@
           <div class="stat-card-content">
             <span class="stat-icon" :class="stats.pendingAmount > 0 ? 'warning' : 'neutral'"><Wallet /></span>
             <div class="stat-copy">
-              <span class="stat-label">待审充值额度</span>
+              <span class="stat-label">待审充值金额</span>
               <strong class="stat-value amount-stat" :class="{ 'warning-stat': stats.pendingAmount > 0 }">
                 <CountUp :value="stats.pendingAmount" :decimals="2" prefix="¥" />
               </strong>
@@ -218,7 +218,7 @@
                   <span
                     class="fee-rate-tag"
                     :class="{ 'is-seal': row.requestType === 'SEAL' }"
-                    :title="row.requestType === 'SEAL' ? '盖章钱包等额兑换，免收手续费' : '发票额度充值手续费率 3%'"
+                    :title="row.requestType === 'SEAL' ? '盖章钱包等额兑换，免收手续费' : '发票余额充值 1:1 到账'"
                   >
                     {{ getFeeRate(row.feeAmount, row.amount, row.requestType) }}
                   </span>
@@ -227,7 +227,7 @@
               </template>
             </el-table-column>
 
-            <el-table-column prop="amount" label="到账额度 / 类型" width="175" align="right">
+            <el-table-column prop="amount" label="到账金额 / 类型" width="175" align="right">
               <template #default="{ row }">
                 <div class="quota-cell">
                   <span class="money-cell amount-positive">+{{ formatCurrency(row.amount) }}</span>
@@ -368,7 +368,7 @@
                 <span v-else class="text-muted">历史记录</span>
               </div>
               <div class="record-detail-row">
-                <span class="detail-label">到账额度 / 类型</span>
+                <span class="detail-label">到账金额 / 类型</span>
                 <div class="mobile-amount-cell">
                   <strong class="money-cell amount-positive">+{{ formatCurrency(row.amount) }}</strong>
                   <span :class="['type-pill', row.requestType === 'SEAL' ? 'seal' : 'invoice']">
@@ -521,7 +521,7 @@
               <div class="strip-divider" />
               <div class="strip-item highlight">
                 <div class="strip-label-row">
-                  <span class="strip-label">到账充值额度</span>
+                  <span class="strip-label">到账充值金额</span>
                   <span :class="['type-pill', currentRequest.requestType === 'SEAL' ? 'seal' : 'invoice']">
                     {{ currentRequest.requestType === 'SEAL' ? '盖章钱包' : '发票额度' }}
                   </span>
@@ -556,7 +556,7 @@
                 </div>
                 <div class="decision-content">
                   <strong>通过并入账</strong>
-                  <p>核验到账无误，额度将即时累加至用户可用额度</p>
+                  <p>核验到账无误，金额将 1:1 即时累加至用户余额</p>
                 </div>
               </div>
 
@@ -715,7 +715,7 @@
                 </span>
               </div>
               <div class="info-row">
-                <span class="info-label">申请到账额度</span>
+                <span class="info-label">申请到账金额</span>
                 <strong class="info-value amount-badge">+{{ formatCurrency(currentRequest.amount) }}</strong>
               </div>
               <div class="info-row">
@@ -999,12 +999,8 @@ const formatCurrency = (amount: number) =>
     minimumFractionDigits: 2
   }).format(Number(amount))
 
-const getFeeRate = (fee?: number | null, amount?: number | null, requestType?: string) => {
-  if (requestType === 'SEAL') return '1:1'
-  if (fee == null || !amount || amount <= 0) return '3%'
-  const percent = (Number(fee) / Number(amount)) * 100
-  return `${Number(percent.toFixed(1))}%`
-}
+// 发票余额与盖章钱包均为 1:1 到账（发票余额自 V36 起由「按 3% 折算额度」改为人民币计价）
+const getFeeRate = (_fee?: number | null, _amount?: number | null, _requestType?: string) => '1:1'
 
 const formatDateTime = (value?: string | null) => {
   if (!value) return '-'

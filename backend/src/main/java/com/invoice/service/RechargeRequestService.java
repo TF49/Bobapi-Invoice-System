@@ -55,10 +55,8 @@ public class RechargeRequestService {
     private final RateLimitService rateLimitService;
     private final Path screenshotDir;
 
-    private static final BigDecimal FEE_RATE = new BigDecimal("0.03");
     private static final BigDecimal MIN_FEE_AMOUNT = new BigDecimal("0.01");
     private static final BigDecimal MAX_FEE_AMOUNT = new BigDecimal("29999.99");
-    private static final BigDecimal MAX_QUOTA_AMOUNT = new BigDecimal("999999.99");
     private static final long MAX_IMAGE_SIZE = 5L * 1024 * 1024; // 5MB
     private static final Set<String> ALLOWED_IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp");
 
@@ -204,14 +202,8 @@ public class RechargeRequestService {
         BigDecimal feeAmount = requestDto.getFeeAmount();
         validateFeeAmount(feeAmount);
 
-        BigDecimal quotaAmount;
-        if ("SEAL".equals(requestType)) {
-            // 盖章充值：按实际转账金额 1:1 增加盖章钱包额度
-            quotaAmount = feeAmount;
-        } else {
-            // 发票充值：按 3% 手续费反算开票额度
-            quotaAmount = calculateQuotaAmount(feeAmount);
-        }
+        // 发票余额与盖章钱包均按实际转账金额 1:1 到账（充值多少，余额就增加多少）
+        BigDecimal quotaAmount = feeAmount;
 
         String screenshotUrl = requestDto.getScreenshotUrl() == null ? null : requestDto.getScreenshotUrl().trim();
         String remark = normalizeRemark(requestDto.getRemark());
@@ -364,7 +356,7 @@ public class RechargeRequestService {
     }
 
     /**
-     * 验证手续费并按 3% 的固定比例计算最终额度
+     * 验证充值金额
      */
     private void validateFeeAmount(BigDecimal feeAmount) {
         if (feeAmount == null || feeAmount.compareTo(BigDecimal.ZERO) <= 0) {
@@ -382,14 +374,6 @@ public class RechargeRequestService {
         if (feeAmount.scale() > 2) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, 40005, "金额最多两位小数");
         }
-    }
-
-    private BigDecimal calculateQuotaAmount(BigDecimal feeAmount) {
-        BigDecimal quota = feeAmount.divide(FEE_RATE, 2, RoundingMode.DOWN);
-        if (quota.compareTo(MAX_QUOTA_AMOUNT) > 0) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, 40005, "申请额度超出系统上限");
-        }
-        return quota;
     }
 
     private RechargeRequest findByIdempotencyKey(Long userId, String idempotencyKey) {

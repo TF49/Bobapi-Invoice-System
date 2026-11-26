@@ -28,7 +28,22 @@ public class UserSealQuotaService {
     private final UserSealTransactionMapper userSealTransactionMapper;
     private final UserMapper userMapper;
 
+    /** 单次盖章起步服务费（元），文件金额不足 1000 元时统一按此收取 */
     public static final BigDecimal SINGLE_SEAL_FEE = new BigDecimal("10.00");
+    /** 文件金额 1000 元及以上时的服务费率（1%） */
+    public static final BigDecimal SEAL_FEE_RATE = new BigDecimal("0.01");
+
+    /**
+     * 盖章服务费 = max(10 元, 文件金额 × 1%)，四舍五入到分，不设上限：
+     * 文件金额不足 1000 元（含不足 10 元）统一 10 元；1000 元及以上按文件金额的 1%（1000 元恰好 10 元，两档无缝衔接）
+     */
+    public static BigDecimal calculateSealFee(BigDecimal sealAmount) {
+        if (sealAmount == null || sealAmount.signum() <= 0) {
+            return SINGLE_SEAL_FEE;
+        }
+        BigDecimal byRate = sealAmount.multiply(SEAL_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
+        return byRate.compareTo(SINGLE_SEAL_FEE) < 0 ? SINGLE_SEAL_FEE : byRate;
+    }
 
     public UserSealQuotaService(UserSealQuotaMapper userSealQuotaMapper,
                                 UserSealTransactionMapper userSealTransactionMapper,

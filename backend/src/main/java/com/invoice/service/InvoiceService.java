@@ -50,8 +50,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Iterator;
 import java.util.Locale;
@@ -72,6 +74,7 @@ public class InvoiceService {
 
     private static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
     private static final Pattern DECIMAL_AMOUNT_PATTERN = Pattern.compile("^\\d+(?:\\.\\d{1,2})?$");
+    private static final Pattern TAX_RATE_NUMBER_PATTERN = Pattern.compile("^\\d{1,3}(?:\\.\\d{1,4})?$");
     private static final BigDecimal MIN_INVOICE_AMOUNT = new BigDecimal("0.01");
     private static final int MAX_SPECIFICATION_LENGTH = 100;
     private static final int MAX_UNIT_LENGTH = 20;
@@ -79,12 +82,17 @@ public class InvoiceService {
     public static final Set<String> ALLOWED_INVOICE_TYPES = Set.of("技术服务费", "AI订阅服务费", "计算服务费", "研发和技术服务", "信息系统服务", "AI算力", "网络技术服务", "资料打印服务费");
     public static final Set<String> ALLOWED_INVOICE_CATEGORIES = Set.of("NORMAL", "VAT_SPECIAL");
     public static final Set<String> ALLOWED_SELLER_COMPANIES = Set.of("DEFAULT", "TECH");
-    /** 税率 / 是否免税：EXEMPT-免税（默认），1%，3%，5% */
+    /**
+     * 税率 / 是否免税：EXEMPT-免税（普票默认），或 1%~13% 的整数税率。
+     * 可选范围由「出票主体 + 发票票种」决定，见 {@link #allowedTaxRates(String, String)}；专票不支持免税。
+     */
     public static final String DEFAULT_TAX_RATE = "EXEMPT";
-    public static final Set<String> ALLOWED_TAX_RATES = Set.of("EXEMPT", "1%", "3%", "5%");
-    private static final BigDecimal BASE_QUOTA_RATE = new BigDecimal("0.03");
-    /** 专票额度扣除倍率（专票按开票金额的 3 倍扣除额度） */
-    private static final BigDecimal VAT_SPECIAL_MULTIPLIER = new BigDecimal("3");
+    public static final int MIN_TAX_RATE_PERCENT = 1;
+    public static final int MAX_TAX_RATE_PERCENT = 13;
+    public static final Set<String> ALLOWED_TAX_RATES = buildAllowedTaxRates();
+    public static final String VAT_SPECIAL_TAX_RATE_REQUIRED_MESSAGE = "专票必须选择税率，不支持免税";
+    /** 单张发票最低扣除金额（元） */
+    private static final BigDecimal MIN_DEDUCT_AMOUNT = new BigDecimal("0.01");
 
     private final InvoiceMapper invoiceMapper;
     private final InvoiceBatchMapper invoiceBatchMapper;
@@ -101,6 +109,14 @@ public class InvoiceService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setInvoiceEventService(InvoiceEventService invoiceEventService) {
         this.invoiceEventService = invoiceEventService;
+    }
+
+    /** 数据看板的盖章业务统计（可选依赖，未注入时盖章统计为空） */
+    private com.invoice.mapper.SealDocumentMapper sealDocumentMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSealDocumentMapper(com.invoice.mapper.SealDocumentMapper sealDocumentMapper) {
+        this.sealDocumentMapper = sealDocumentMapper;
     }
 
     @Value("${file.image.max-width:8000}")
@@ -254,10 +270,10 @@ public class InvoiceService {
         String normalizedTaxRate = normalizeTaxRate(taxRate);
         validateSingleInvoice(normalizedCompanyName, normalizedTaxNumber, amount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany);
         validateSpecificationAndUnit(normalizedSpecification, normalizedUnit);
-        validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany);
+        validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany, normalizedInvoiceCategory);
         BigDecimal normalizedAmount = normalizeAmount(amount);
-        BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, normalizedInvoiceCategory, normalizedSellerCompany);
-        BigDecimal feeRate = calculateFeeRate(normalizedInvoiceCategory, normalizedSellerCompany);
+        BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate);
+        BigDecimal feeRate = calculateFeeRate(normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate);
 
         Invoice existing = findByIdempotencyKey(effectiveUserId, idempotencyKey);
         if (existing != null) {
@@ -288,25 +304,15 @@ public class InvoiceService {
 
         try {
             invoiceMapper.insert(invoice);
-            // 插入发票成功后扣除额度并关联发票ID（在流水中明确标注主体与费率）
+            // 插入发票成功后扣除金额并关联发票ID（在流水中写明扣费公式）
+            String feeDescription = describeFee(normalizedSellerCompany, normalizedInvoiceCategory, normalizedTaxRate);
             UserQuotaTransaction deductTx;
             if (isAdmin) {
-                String deductRemark = "TECH".equals(normalizedSellerCompany)
-                        ? ("VAT_SPECIAL".equals(normalizedInvoiceCategory) ? "开票扣除 (管理员代提交, 科技公司专票10%费率)" : "开票扣除 (管理员代提交, 科技公司普票4%费率)")
-                        : ("VAT_SPECIAL".equals(normalizedInvoiceCategory) ? "开票扣除 (管理员代提交, 专票3倍额度)" : "开票扣除 (管理员代提交)");
-                deductTx = userQuotaService.deductQuota(effectiveUserId, deductAmount, invoice.getId(), deductRemark,
-                        operatorUserId, "ADMIN");
+                deductTx = userQuotaService.deductQuota(effectiveUserId, deductAmount, invoice.getId(),
+                        "开票扣除 (管理员代提交, " + feeDescription + ")", operatorUserId, "ADMIN");
             } else {
-                if ("TECH".equals(normalizedSellerCompany)) {
-                    String deductRemark = "VAT_SPECIAL".equals(normalizedInvoiceCategory)
-                            ? "开票扣除 (科技公司专票, 费率10%)"
-                            : "开票扣除 (科技公司普票, 费率4%)";
-                    deductTx = userQuotaService.deductQuota(effectiveUserId, deductAmount, invoice.getId(), deductRemark);
-                } else if ("VAT_SPECIAL".equals(normalizedInvoiceCategory)) {
-                    deductTx = userQuotaService.deductQuota(effectiveUserId, deductAmount, invoice.getId(), "开票扣除 (专票3倍额度)");
-                } else {
-                    deductTx = userQuotaService.deductQuota(effectiveUserId, deductAmount, invoice.getId());
-                }
+                deductTx = userQuotaService.deductQuota(effectiveUserId, deductAmount, invoice.getId(),
+                        "开票扣除 (" + feeDescription + ")");
             }
             recordSubmission(invoice, isAdmin ? "ADMIN" : "USER", operatorUserId,
                     isAdmin ? "管理员代提交" : "网页提交", deductAmount, deductTx);
@@ -378,10 +384,10 @@ public class InvoiceService {
         String normalizedTaxRate = normalizeTaxRate(taxRate);
         validateSingleInvoice(normalizedCompanyName, normalizedTaxNumber, amount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany);
         validateSpecificationAndUnit(normalizedSpecification, normalizedUnit);
-        validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany);
+        validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany, normalizedInvoiceCategory);
         BigDecimal normalizedAmount = normalizeAmount(amount);
-        BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, normalizedInvoiceCategory, normalizedSellerCompany);
-        BigDecimal feeRate = calculateFeeRate(normalizedInvoiceCategory, normalizedSellerCompany);
+        BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate);
+        BigDecimal feeRate = calculateFeeRate(normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate);
 
         // 1. 如果传了 outTradeNo，先检查 outTradeNo 幂等
         if (normalizedOutTradeNo != null) {
@@ -431,18 +437,9 @@ public class InvoiceService {
 
         try {
             invoiceMapper.insert(invoice);
-            // 插入发票成功后扣除额度并关联发票ID（在流水中明确标注主体与费率）
-            UserQuotaTransaction deductTx;
-            if ("TECH".equals(normalizedSellerCompany)) {
-                String deductRemark = "VAT_SPECIAL".equals(normalizedInvoiceCategory)
-                        ? "API开票扣除 (科技公司专票, 费率10%)"
-                        : "API开票扣除 (科技公司普票, 费率4%)";
-                deductTx = userQuotaService.deductQuota(userId, deductAmount, invoice.getId(), deductRemark);
-            } else if ("VAT_SPECIAL".equals(normalizedInvoiceCategory)) {
-                deductTx = userQuotaService.deductQuota(userId, deductAmount, invoice.getId(), "开票扣除 (专票3倍额度)");
-            } else {
-                deductTx = userQuotaService.deductQuota(userId, deductAmount, invoice.getId());
-            }
+            // 插入发票成功后扣除金额并关联发票ID（在流水中写明扣费公式）
+            UserQuotaTransaction deductTx = userQuotaService.deductQuota(userId, deductAmount, invoice.getId(),
+                    "API开票扣除 (" + describeFee(normalizedSellerCompany, normalizedInvoiceCategory, normalizedTaxRate) + ")");
             recordSubmission(invoice, "API", userId,
                     normalizedOutTradeNo != null ? "OpenAPI 提交（商户单号 " + normalizedOutTradeNo + "）" : "OpenAPI 提交",
                     deductAmount, deductTx);
@@ -620,8 +617,40 @@ public class InvoiceService {
         return null;
     }
 
+    private static Set<String> buildAllowedTaxRates() {
+        Set<String> rates = new LinkedHashSet<>();
+        rates.add(DEFAULT_TAX_RATE);
+        rates.addAll(percentRange(MIN_TAX_RATE_PERCENT, MAX_TAX_RATE_PERCENT));
+        return Collections.unmodifiableSet(rates);
+    }
+
+    private static List<String> percentRange(int from, int to) {
+        List<String> rates = new ArrayList<>();
+        for (int percent = from; percent <= to; percent++) {
+            rates.add(percent + "%");
+        }
+        return rates;
+    }
+
     /**
-     * 标准化税率：空值默认 EXEMPT（免税），支持中文与数字别名（免税 / 1 / 0.01 / 1% 等）
+     * 出票主体 + 发票票种下的可选税率：
+     * 普通公司普票：免税、6%~13%；普通公司专票：6%~13%；
+     * 科技公司普票：免税、1%~5%；科技公司专票：1%~13%
+     */
+    public static List<String> allowedTaxRates(String sellerCompany, String invoiceCategory) {
+        boolean tech = "TECH".equals(sellerCompany);
+        boolean vatSpecial = "VAT_SPECIAL".equals(invoiceCategory);
+        List<String> rates = new ArrayList<>();
+        if (!vatSpecial) {
+            rates.add(DEFAULT_TAX_RATE);
+        }
+        rates.addAll(tech ? (vatSpecial ? percentRange(1, 13) : percentRange(1, 5)) : percentRange(6, 13));
+        return rates;
+    }
+
+    /**
+     * 标准化税率：空值默认 EXEMPT（免税），支持中文与数字别名（免税 / 7 / 0.07 / 7% / 全角％ 等）；
+     * 无法识别的值原样（大写）返回，由校验环节报错
      */
     public String normalizeTaxRate(String taxRate) {
         if (taxRate == null || taxRate.isBlank()) {
@@ -631,79 +660,139 @@ public class InvoiceService {
         if ("免税".equals(trimmed) || "EXEMPT".equalsIgnoreCase(trimmed)) {
             return DEFAULT_TAX_RATE;
         }
-        return switch (trimmed) {
-            case "1%", "1", "0.01" -> "1%";
-            case "3%", "3", "0.03" -> "3%";
-            case "5%", "5", "0.05" -> "5%";
-            default -> trimmed.toUpperCase(Locale.ROOT);
-        };
+        boolean hasPercent = trimmed.endsWith("%");
+        String number = hasPercent ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+        if (TAX_RATE_NUMBER_PATTERN.matcher(number).matches()) {
+            BigDecimal value = new BigDecimal(number);
+            // 带 % 或 ≥1 视为百分数；小于 1 的小数视为比例（0.07 → 7%）
+            BigDecimal percent = hasPercent || value.compareTo(BigDecimal.ONE) >= 0
+                    ? value : value.movePointRight(2);
+            try {
+                int intPercent = percent.stripTrailingZeros().intValueExact();
+                if (intPercent >= MIN_TAX_RATE_PERCENT && intPercent <= MAX_TAX_RATE_PERCENT) {
+                    return intPercent + "%";
+                }
+            } catch (ArithmeticException ignored) {
+                // 非整数税率，交由校验报错
+            }
+        }
+        return trimmed.toUpperCase(Locale.ROOT);
     }
 
     /**
-     * 校验税率，返回错误信息或 null
+     * 校验税率取值本身，返回错误信息或 null
      */
     public String validateTaxRate(String taxRate) {
         if (taxRate == null || !ALLOWED_TAX_RATES.contains(taxRate)) {
-            return "税率不支持，仅支持 EXEMPT（免税）、1%、3%、5%";
+            return "税率不支持，仅支持 EXEMPT（免税）或 1%~13% 的整数税率";
         }
         return null;
     }
 
     /**
-     * 校验税率与出票主体的组合，返回错误信息或 null：
-     * 普通公司（DEFAULT）仅支持免税；科技公司（TECH）支持免税、1%、3%、5%
+     * 校验税率与「出票主体 + 发票票种」的组合，返回错误信息或 null。专票不支持免税，必须选择税率。
      */
-    public String validateTaxRate(String taxRate, String sellerCompany) {
+    public String validateTaxRate(String taxRate, String sellerCompany, String invoiceCategory) {
         String validationMessage = validateTaxRate(taxRate);
-        if (validationMessage == null && "DEFAULT".equals(sellerCompany) && !DEFAULT_TAX_RATE.equals(taxRate)) {
-            return "普通公司仅支持免税，1%、3%、5% 税率仅科技公司可选";
+        if (validationMessage != null) {
+            return validationMessage;
         }
-        return validationMessage;
+        boolean vatSpecial = "VAT_SPECIAL".equals(invoiceCategory);
+        if (vatSpecial && DEFAULT_TAX_RATE.equals(taxRate)) {
+            return VAT_SPECIAL_TAX_RATE_REQUIRED_MESSAGE;
+        }
+        List<String> allowed = allowedTaxRates(sellerCompany, invoiceCategory);
+        if (!allowed.contains(taxRate)) {
+            List<String> percents = allowed.stream().filter(rate -> !DEFAULT_TAX_RATE.equals(rate)).toList();
+            return ("TECH".equals(sellerCompany) ? "科技公司" : "普通公司") + (vatSpecial ? "专票" : "普票")
+                    + "仅支持" + (vatSpecial ? " " : "免税、")
+                    + percents.get(0) + "~" + percents.get(percents.size() - 1);
+        }
+        return null;
     }
 
-    private void validateTaxRateOrThrow(String taxRate, String sellerCompany) {
-        String validationMessage = validateTaxRate(taxRate, sellerCompany);
+    private void validateTaxRateOrThrow(String taxRate, String sellerCompany, String invoiceCategory) {
+        String validationMessage = validateTaxRate(taxRate, sellerCompany, invoiceCategory);
         if (validationMessage != null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, 40003, validationMessage);
         }
     }
 
     /**
-     * 计算实际手续费率：
-     * 普通公司：普票 3% (0.0300)，专票 9% (0.0900)
-     * 科技公司：普票 4% (0.0400)，专票 10% (0.1000)
+     * 扣费加点（百分点）：普通公司普票 +3，普通公司专票 +4，科技公司普票 +4，科技公司专票 +5
      */
-    public BigDecimal calculateFeeRate(String invoiceCategory, String sellerCompany) {
-        String normalizedCategory = normalizeInvoiceCategory(invoiceCategory);
-        String normalizedSeller = normalizeSellerCompany(sellerCompany);
-        boolean isTech = "TECH".equalsIgnoreCase(normalizedSeller);
-        boolean isVatSpecial = "VAT_SPECIAL".equalsIgnoreCase(normalizedCategory);
-        if (isTech) {
-            return isVatSpecial ? new BigDecimal("0.1000") : new BigDecimal("0.0400");
-        } else {
-            return isVatSpecial ? new BigDecimal("0.0900") : new BigDecimal("0.0300");
+    public static int feeMarkupPercent(String sellerCompany, String invoiceCategory) {
+        boolean tech = "TECH".equals(sellerCompany);
+        boolean vatSpecial = "VAT_SPECIAL".equals(invoiceCategory);
+        if (tech) {
+            return vatSpecial ? 5 : 4;
+        }
+        return vatSpecial ? 4 : 3;
+    }
+
+    /**
+     * 已标准化税率的百分数：免税（EXEMPT / 空）记为 0，"9%" 记为 9
+     */
+    public static int taxRatePercent(String taxRate) {
+        if (taxRate == null || taxRate.isBlank() || DEFAULT_TAX_RATE.equals(taxRate)) {
+            return 0;
+        }
+        String number = taxRate.endsWith("%") ? taxRate.substring(0, taxRate.length() - 1) : taxRate;
+        try {
+            return Integer.parseInt(number.trim());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("无法识别的税率：" + taxRate, exception);
         }
     }
 
     /**
-     * 根据票种与出票主体计算实际扣除额度（充值按 3% 换算额度，因此扣除额度 = 面额 * 费率 / 0.03）：
-     * 普通公司：普票 1.0 倍 (3%)，专票 3.0 倍 (9%)
-     * 科技公司：普票 4/3 倍 (4%)，专票 10/3 倍 (10%)
+     * 扣除费率 = 税率 + 加点（免税按 0% 计）。例如普通公司普票 6% → 9%（返回 0.0900）
      */
-    public BigDecimal calculateDeductAmount(BigDecimal amount, String invoiceCategory, String sellerCompany) {
+    public BigDecimal calculateFeeRate(String invoiceCategory, String sellerCompany, String taxRate) {
+        String normalizedCategory = normalizeInvoiceCategory(invoiceCategory);
+        String normalizedSeller = normalizeSellerCompany(sellerCompany);
+        int percent = taxRatePercent(normalizeTaxRate(taxRate)) + feeMarkupPercent(normalizedSeller, normalizedCategory);
+        return BigDecimal.valueOf(percent).movePointLeft(2).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 扣除金额 = 开票金额 × 扣除费率（余额以人民币计，充值 1:1 到账），四舍五入到分；
+     * 极小金额四舍五入为 0 时按最低 ¥0.01 扣除（扣费流水要求金额大于 0）
+     */
+    public BigDecimal calculateDeductAmount(BigDecimal amount, String invoiceCategory, String sellerCompany, String taxRate) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
-        BigDecimal feeRate = calculateFeeRate(invoiceCategory, sellerCompany);
-        BigDecimal multiplier = feeRate.divide(BASE_QUOTA_RATE, 6, RoundingMode.HALF_UP);
-        return amount.multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal deduct = amount.multiply(calculateFeeRate(invoiceCategory, sellerCompany, taxRate)).setScale(2, RoundingMode.HALF_UP);
+        return deduct.compareTo(MIN_DEDUCT_AMOUNT) < 0 ? MIN_DEDUCT_AMOUNT : deduct;
     }
 
     /**
-     * 根据票种计算实际扣除额度（兼容旧重载，默认普通公司）
+     * 扣费说明，用于额度流水备注，例如「普通公司普票，税率 6% + 3% = 扣除费率 9%」
      */
-    public BigDecimal calculateDeductAmount(BigDecimal amount, String invoiceCategory) {
-        return calculateDeductAmount(amount, invoiceCategory, "DEFAULT");
+    public static String describeFee(String sellerCompany, String invoiceCategory, String taxRate) {
+        int markup = feeMarkupPercent(sellerCompany, invoiceCategory);
+        int taxPercent = taxRatePercent(taxRate);
+        String taxLabel = taxPercent == 0 ? "免税" : "税率 " + taxPercent + "%";
+        return ("TECH".equals(sellerCompany) ? "科技公司" : "普通公司")
+                + ("VAT_SPECIAL".equals(invoiceCategory) ? "专票" : "普票")
+                + "，" + taxLabel + " + " + markup + "% = 扣除费率 " + (taxPercent + markup) + "%";
+    }
+
+    /**
+     * 发票应退还金额：优先使用开票时记录的实际扣除金额；缺失时按开票时记录的扣除费率还原
+     */
+    private BigDecimal resolveRefundAmount(Invoice invoice) {
+        if (invoice.getDeductedQuota() != null && invoice.getDeductedQuota().compareTo(BigDecimal.ZERO) > 0) {
+            return invoice.getDeductedQuota();
+        }
+        if (invoice.getAmount() == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal feeRate = invoice.getFeeRate() != null
+                ? invoice.getFeeRate()
+                : calculateFeeRate(invoice.getInvoiceCategory(), invoice.getSellerCompany(), invoice.getTaxRate());
+        return invoice.getAmount().multiply(feeRate).setScale(2, RoundingMode.HALF_UP);
     }
 
     private String normalizeSubmissionType(String submissionType) {
@@ -984,8 +1073,8 @@ public class InvoiceService {
 
             String taxRate = normalizeTaxRate(
                     item == null ? null : item.getTaxRate());
-            String taxRateError = sellerCompanyError == null
-                    ? validateTaxRate(taxRate, sellerCompany)
+            String taxRateError = sellerCompanyError == null && invoiceCategoryError == null
+                    ? validateTaxRate(taxRate, sellerCompany, invoiceCategory)
                     : validateTaxRate(taxRate);
             if (taxRateError != null) {
                 addBatchError(errors, rowNumber, "taxRate", taxRateError);
@@ -1004,8 +1093,8 @@ public class InvoiceService {
                         addBatchError(errors, rowNumber, "row", "该行与批次内其他行完全重复");
                     }
                 }
-                BigDecimal feeRate = calculateFeeRate(invoiceCategory, sellerCompany);
-                BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, invoiceCategory, sellerCompany);
+                BigDecimal feeRate = calculateFeeRate(invoiceCategory, sellerCompany, taxRate);
+                BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, invoiceCategory, sellerCompany, taxRate);
                 normalizedItems.add(new NormalizedBatchItem(
                         rowNumber, companyName, taxNumber, specification, unit, normalizedAmount, invoiceType, invoiceCategory, sellerCompany, taxRate, feeRate, deductAmount, remark));
             }
@@ -1272,13 +1361,15 @@ public class InvoiceService {
                 ? normalizeOptionalText(specification) : invoice.getSpecification();
         String normalizedUnit = unit != null ? normalizeOptionalText(unit) : invoice.getUnit();
         String existingTaxRate = invoice.getTaxRate() != null ? invoice.getTaxRate() : DEFAULT_TAX_RATE;
-        // 未传税率时保持原值；若主体改为普通公司（仅支持免税），未显式传税率则自动回落为免税
+        // 未传税率时保持原值；原税率在新的「主体 + 票种」下不可选时：普票回落为免税，专票保留原值由校验提示必须选择税率
         String normalizedTaxRate = taxRate != null
                 ? normalizeTaxRate(taxRate)
-                : ("DEFAULT".equals(normalizedSellerCompany) ? DEFAULT_TAX_RATE : existingTaxRate);
+                : (!"VAT_SPECIAL".equals(normalizedInvoiceCategory)
+                        && !allowedTaxRates(normalizedSellerCompany, normalizedInvoiceCategory).contains(existingTaxRate)
+                        ? DEFAULT_TAX_RATE : existingTaxRate);
         validateSingleInvoice(normalizedCompanyName, normalizedTaxNumber, amount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany);
         validateSpecificationAndUnit(normalizedSpecification, normalizedUnit);
-        validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany);
+        validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany, normalizedInvoiceCategory);
         BigDecimal normalizedAmount = normalizeAmount(amount);
 
         // 已取消的发票不允许修改
@@ -1294,12 +1385,23 @@ public class InvoiceService {
                     "待红冲或已红冲的发票不能修改发票信息");
         }
 
-        // 记录关键字段变化（审计日志）及变动额度调整（按主体和票种倍率计算实际扣除额度变化）
-        BigDecimal oldDeductAmount = invoice.getDeductedQuota() != null && invoice.getDeductedQuota().compareTo(BigDecimal.ZERO) > 0
-                ? invoice.getDeductedQuota()
-                : calculateDeductAmount(invoice.getAmount(), existingCategory, existingSeller);
-        BigDecimal newDeductAmount = calculateDeductAmount(normalizedAmount, normalizedInvoiceCategory, normalizedSellerCompany);
-        BigDecimal newFeeRate = calculateFeeRate(normalizedInvoiceCategory, normalizedSellerCompany);
+        // 扣费只在影响计费的字段（金额 / 出票主体 / 票种 / 税率）变化时按新规则重算并补扣或退还差额；
+        // 仅修改抬头、备注等信息时保留开票时的扣除费率与扣除金额，避免历史发票被按新费率重新计费
+        BigDecimal oldDeductAmount = resolveRefundAmount(invoice);
+        BigDecimal oldFeeRate = invoice.getFeeRate() != null
+                ? invoice.getFeeRate()
+                : calculateFeeRate(existingCategory, existingSeller, existingTaxRate);
+        boolean billingChanged = invoice.getAmount() == null
+                || invoice.getAmount().compareTo(normalizedAmount) != 0
+                || !Objects.equals(existingCategory, normalizedInvoiceCategory)
+                || !Objects.equals(existingSeller, normalizedSellerCompany)
+                || !Objects.equals(existingTaxRate, normalizedTaxRate);
+        BigDecimal newDeductAmount = billingChanged
+                ? calculateDeductAmount(normalizedAmount, normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate)
+                : oldDeductAmount;
+        BigDecimal newFeeRate = billingChanged
+                ? calculateFeeRate(normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate)
+                : oldFeeRate;
         List<String> changes = describeAdminChanges(invoice, normalizedCompanyName, normalizedTaxNumber,
                 normalizedAmount, normalizedInvoiceType, existingCategory, normalizedInvoiceCategory,
                 existingSeller, normalizedSellerCompany, existingTaxRate, normalizedTaxRate,
@@ -1338,8 +1440,8 @@ public class InvoiceService {
         Invoice updated = requireInvoice(invoiceId);
         if (!changes.isEmpty() || quotaDiff.signum() != 0) {
             String quotaNote = quotaDiff.signum() > 0
-                    ? "补扣额度 ¥" + quotaDiff.toPlainString()
-                    : (quotaDiff.signum() < 0 ? "退还额度 ¥" + quotaDiff.abs().toPlainString() : null);
+                    ? "补扣 ¥" + quotaDiff.toPlainString()
+                    : (quotaDiff.signum() < 0 ? "退还 ¥" + quotaDiff.abs().toPlainString() : null);
             List<String> parts = new ArrayList<>(changes);
             if (quotaNote != null) {
                 parts.add(quotaNote);
@@ -1446,9 +1548,7 @@ public class InvoiceService {
         }
         
         // 退还额度给发票所属用户（精准原样退还当时实际扣除额度）
-        BigDecimal cancelRefundAmount = invoice.getDeductedQuota() != null && invoice.getDeductedQuota().compareTo(BigDecimal.ZERO) > 0
-                ? invoice.getDeductedQuota()
-                : calculateDeductAmount(invoice.getAmount(), invoice.getInvoiceCategory(), invoice.getSellerCompany());
+        BigDecimal cancelRefundAmount = resolveRefundAmount(invoice);
         UserQuotaTransaction cancelTx = userQuotaService.refundQuota(invoice.getUserId(), cancelRefundAmount, invoiceId, "取消发票申请");
         recordEvent(invoice, InvoiceEvent.CANCELLED, isAdmin ? "ADMIN" : channel, userId,
                 cancelRefundAmount, cancelTx, isAdmin ? "管理员取消申请，退还额度" : "取消申请，退还额度");
@@ -1579,9 +1679,7 @@ public class InvoiceService {
         }
 
         // 退还额度给发票所属用户（带操作人审计信息，精准原样退还当时实际扣除额度）
-        BigDecimal flushRefundAmount = invoice.getDeductedQuota() != null && invoice.getDeductedQuota().compareTo(BigDecimal.ZERO) > 0
-                ? invoice.getDeductedQuota()
-                : calculateDeductAmount(invoice.getAmount(), invoice.getInvoiceCategory(), invoice.getSellerCompany());
+        BigDecimal flushRefundAmount = resolveRefundAmount(invoice);
         String refundRemark = "发票红冲退还额度" + (StringUtils.hasText(trimmedRemark) ? " (" + trimmedRemark + ")" : "");
         UserQuotaTransaction flushTx = userQuotaService.refundQuota(invoice.getUserId(), flushRefundAmount, invoiceId, refundRemark, operatorId, "ADMIN");
         String confirmDetail = ("PENDING".equals(currentRedFlushStatus) ? "确认红冲申请" : "管理员主动红冲")
@@ -1836,6 +1934,12 @@ public class InvoiceService {
         // 17. 供应商开票与结算月度对账走势（按通道独立累计余额，月末余额与通道卡片一致）
         List<com.invoice.dto.DashboardStats.SettlementTrendStat> settlementTrends = buildSettlementTrends(sellerCategoryStats);
 
+        // 18. 开票税率分布 / 盖章业务统计 / 扣费收入汇总
+        List<com.invoice.dto.DashboardStats.TaxRateStat> taxRateStats = buildTaxRateStats(invoiceMapper.selectTaxRateBreakdown());
+        com.invoice.dto.DashboardStats.SealServiceStat sealServiceStats = buildSealServiceStats(
+                sealDocumentMapper != null ? sealDocumentMapper.selectSealServiceSummary() : null);
+        com.invoice.dto.DashboardStats.FeeIncomeStat feeIncomeStats = buildFeeIncomeStats(sellerCategoryStats, sealServiceStats);
+
         return new com.invoice.dto.DashboardStats(
                 overallStat != null && overallStat.totalInvoices() != null ? overallStat.totalInvoices() : 0L,
                 overallStat != null && overallStat.pendingInvoices() != null ? overallStat.pendingInvoices() : 0L,
@@ -1857,8 +1961,78 @@ public class InvoiceService {
                 fulfillmentStats,
                 fundFlowStats,
                 settlementTrends,
-                sellerCategoryStats
+                sellerCategoryStats,
+                taxRateStats,
+                sealServiceStats,
+                feeIncomeStats
         );
+    }
+
+    /** 税率排序：免税在前，其余按数值升序 */
+    private static int taxRateSortKey(String taxRate) {
+        try {
+            return taxRatePercent(taxRate);
+        } catch (IllegalArgumentException exception) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    private List<com.invoice.dto.DashboardStats.TaxRateStat> buildTaxRateStats(List<InvoiceMapper.TaxRateBreakdownRow> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        return rows.stream()
+                .filter(Objects::nonNull)
+                .map(row -> {
+                    BigDecimal amount = row.amount() != null ? row.amount() : BigDecimal.ZERO;
+                    BigDecimal deducted = row.deductedAmount() != null ? row.deductedAmount() : BigDecimal.ZERO;
+                    BigDecimal rate = amount.signum() > 0 ? deducted.divide(amount, 4, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+                    return new com.invoice.dto.DashboardStats.TaxRateStat(
+                            row.sellerCompany(), row.invoiceCategory(), row.taxRate(),
+                            row.count() != null ? row.count() : 0L, amount, deducted, rate);
+                })
+                .sorted(java.util.Comparator
+                        .comparing(com.invoice.dto.DashboardStats.TaxRateStat::sellerCompany)
+                        .thenComparing(com.invoice.dto.DashboardStats.TaxRateStat::invoiceCategory)
+                        .thenComparingInt(stat -> taxRateSortKey(stat.taxRate())))
+                .toList();
+    }
+
+    private com.invoice.dto.DashboardStats.SealServiceStat buildSealServiceStats(
+            com.invoice.mapper.SealDocumentMapper.SealServiceSummary summary) {
+        if (summary == null) {
+            return com.invoice.dto.DashboardStats.SealServiceStat.empty();
+        }
+        return new com.invoice.dto.DashboardStats.SealServiceStat(
+                Objects.requireNonNullElse(summary.totalCount(), 0L),
+                Objects.requireNonNullElse(summary.pendingCount(), 0L),
+                Objects.requireNonNullElse(summary.completedCount(), 0L),
+                Objects.requireNonNullElse(summary.rejectedCount(), 0L),
+                Objects.requireNonNullElse(summary.cancelledCount(), 0L),
+                Objects.requireNonNullElse(summary.sealAmountTotal(), BigDecimal.ZERO),
+                Objects.requireNonNullElse(summary.feeIncome(), BigDecimal.ZERO),
+                Objects.requireNonNullElse(summary.minFeeCount(), 0L),
+                Objects.requireNonNullElse(summary.rateFeeCount(), 0L),
+                Objects.requireNonNullElse(summary.legacyCount(), 0L));
+    }
+
+    private com.invoice.dto.DashboardStats.FeeIncomeStat buildFeeIncomeStats(
+            List<com.invoice.dto.DashboardStats.SellerCategoryStat> channels,
+            com.invoice.dto.DashboardStats.SealServiceStat seal) {
+        BigDecimal invoiceIncome = BigDecimal.ZERO;
+        BigDecimal invoiceAmount = BigDecimal.ZERO;
+        long invoiceCount = 0L;
+        for (com.invoice.dto.DashboardStats.SellerCategoryStat channel : channels) {
+            invoiceIncome = invoiceIncome.add(Objects.requireNonNullElse(channel.deductedQuota(), BigDecimal.ZERO));
+            invoiceAmount = invoiceAmount.add(Objects.requireNonNullElse(channel.completedAmount(), BigDecimal.ZERO));
+            invoiceCount += Objects.requireNonNullElse(channel.completedCount(), 0L);
+        }
+        BigDecimal effectiveRate = invoiceAmount.signum() > 0
+                ? invoiceIncome.divide(invoiceAmount, 4, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        BigDecimal sealIncome = seal != null ? Objects.requireNonNullElse(seal.feeIncome(), BigDecimal.ZERO) : BigDecimal.ZERO;
+        return new com.invoice.dto.DashboardStats.FeeIncomeStat(
+                invoiceIncome, invoiceAmount, invoiceCount, effectiveRate, sealIncome, invoiceIncome.add(sealIncome));
     }
 
     private List<com.invoice.dto.DashboardStats.SellerCategoryStat> buildSellerCategoryStats(
@@ -1878,11 +2052,11 @@ public class InvoiceService {
                 createSellerCategoryStat("default_normal", "普通公司·普票", "DEFAULT", "普通公司", "NORMAL", "普通发票",
                         s.defaultNormalAmount(), s.defaultNormalCount(), s.defaultNormalDeductedQuota(), new BigDecimal("0.0300"), totalAmount, settledByChannel),
                 createSellerCategoryStat("default_special", "普通公司·专票", "DEFAULT", "普通公司", "VAT_SPECIAL", "增值税专用发票",
-                        s.defaultSpecialAmount(), s.defaultSpecialCount(), s.defaultSpecialDeductedQuota(), new BigDecimal("0.0900"), totalAmount, settledByChannel),
+                        s.defaultSpecialAmount(), s.defaultSpecialCount(), s.defaultSpecialDeductedQuota(), new BigDecimal("0.0400"), totalAmount, settledByChannel),
                 createSellerCategoryStat("tech_normal", "科技公司·普票", "TECH", "科技公司", "NORMAL", "普通发票",
                         s.techNormalAmount(), s.techNormalCount(), s.techNormalDeductedQuota(), new BigDecimal("0.0400"), totalAmount, settledByChannel),
                 createSellerCategoryStat("tech_special", "科技公司·专票", "TECH", "科技公司", "VAT_SPECIAL", "增值税专用发票",
-                        s.techSpecialAmount(), s.techSpecialCount(), s.techSpecialDeductedQuota(), new BigDecimal("0.1000"), totalAmount, settledByChannel)
+                        s.techSpecialAmount(), s.techSpecialCount(), s.techSpecialDeductedQuota(), new BigDecimal("0.0500"), totalAmount, settledByChannel)
         );
     }
 
@@ -1894,6 +2068,10 @@ public class InvoiceService {
         BigDecimal safeAmount = amount != null ? amount : BigDecimal.ZERO;
         Long safeCount = count != null ? count : 0L;
         BigDecimal safeQuota = deductedQuota != null ? deductedQuota : BigDecimal.ZERO;
+        // 扣除费率随税率变化（税率 + 加点），通道费率取实际平均值 = 已扣金额 ÷ 已开票面金额；无数据时显示该通道免税/最低档加点
+        BigDecimal effectiveFeeRate = safeAmount.compareTo(BigDecimal.ZERO) > 0
+                ? safeQuota.divide(safeAmount, 4, RoundingMode.HALF_UP)
+                : feeRate;
         double ratio = 0.0;
         if (totalAmount != null && totalAmount.compareTo(BigDecimal.ZERO) > 0) {
             ratio = safeAmount.multiply(BigDecimal.valueOf(100))
@@ -1904,7 +2082,7 @@ public class InvoiceService {
                 SupplierSettlementService.channelKey(sellerCompany, invoiceCategory), BigDecimal.ZERO);
         return new com.invoice.dto.DashboardStats.SellerCategoryStat(
                 key, label, sellerCompany, sellerCompanyName, invoiceCategory, categoryName,
-                safeAmount, safeCount, safeQuota, feeRate, ratio,
+                safeAmount, safeCount, safeQuota, effectiveFeeRate, ratio,
                 settled, safeAmount.subtract(settled)
         );
     }

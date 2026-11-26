@@ -80,9 +80,9 @@ CREATE TABLE `invoice` (
     `batch_id` BIGINT DEFAULT NULL COMMENT '批次ID（批量申请时关联）',
     `batch_row_number` INT DEFAULT NULL COMMENT '批次内原始行号（用于审计）',
     `seller_company` VARCHAR(50) NOT NULL DEFAULT 'DEFAULT' COMMENT '出票主体公司：DEFAULT-普通公司，TECH-科技公司',
-    `tax_rate` VARCHAR(10) NOT NULL DEFAULT 'EXEMPT' COMMENT '税率：EXEMPT-免税（默认），1%，3%，5%',
-    `fee_rate` DECIMAL(5, 4) NOT NULL DEFAULT 0.0300 COMMENT '实际执行费率：普通普票0.03/专票0.09，科技普票0.04/专票0.10',
-    `deducted_quota` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '实际扣除额度（用于发票取消或红冲时精准原样退还）',
+    `tax_rate` VARCHAR(10) NOT NULL DEFAULT 'EXEMPT' COMMENT '税率：EXEMPT-免税（普票默认），或 1%~13% 整数税率',
+    `fee_rate` DECIMAL(5, 4) NOT NULL DEFAULT 0.0300 COMMENT '扣除费率 = 税率 + 加点（普通普票+3%/专票+4%，科技普票+4%/专票+5%）',
+    `deducted_quota` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '实际扣除金额（元），取消或红冲时原样退还',
     `submission_type` VARCHAR(20) NOT NULL DEFAULT 'UNKNOWN' COMMENT '提交方式：API-API提交，MANUAL-网页手动提交，UNKNOWN-历史无法确认',
     `is_red_flushed` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已红冲：0-否，1-是',
     `red_flushed_at` DATETIME DEFAULT NULL COMMENT '红冲时间',
@@ -115,9 +115,9 @@ CREATE TABLE `invoice` (
 CREATE TABLE `user_quota` (
     `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '额度记录ID',
     `user_id` BIGINT NOT NULL UNIQUE COMMENT '用户ID',
-    `balance` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '当前剩余额度',
-    `total_recharged` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '总充值金额',
-    `total_deducted` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '总扣除金额',
+    `balance` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '当前余额（元）',
+    `total_recharged` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '累计充值金额（元）',
+    `total_deducted` DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '累计扣除金额（元）',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     `deleted` INT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
@@ -161,7 +161,7 @@ CREATE TABLE `recharge_request` (
     `user_id` BIGINT NOT NULL COMMENT '用户ID',
     `request_type` VARCHAR(20) NOT NULL DEFAULT 'INVOICE' COMMENT '充值类型：INVOICE-发票额度，SEAL-盖章钱包',
     `fee_amount` DECIMAL(10, 2) DEFAULT NULL COMMENT '用户支付的金额/手续费',
-    `amount` DECIMAL(10, 2) NOT NULL COMMENT '实际到账额度',
+    `amount` DECIMAL(10, 2) NOT NULL COMMENT '实际到账金额（元，发票余额与盖章钱包均 1:1）',
     `idempotency_key` VARCHAR(64) DEFAULT NULL COMMENT '用户创建申请的幂等键',
     `screenshot_url` VARCHAR(512) DEFAULT NULL COMMENT '充值截图URL',
     `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '申请状态：PENDING-待审核，APPROVED-已通过，REJECTED-已拒绝',
@@ -261,7 +261,8 @@ CREATE TABLE `seal_document` (
     `sealed_file_name` VARCHAR(255) DEFAULT NULL COMMENT '盖章交付文件名',
     `sealed_file_path` VARCHAR(512) DEFAULT NULL COMMENT '盖章交付文件路径',
     `sealed_file_size` BIGINT DEFAULT 0 COMMENT '盖章交付文件大小(字节)',
-    `fee_amount` DECIMAL(10, 2) NOT NULL DEFAULT 10.00 COMMENT '服务费金额(固定10.00)',
+    `seal_amount` DECIMAL(12, 2) DEFAULT NULL COMMENT '文件金额（元），用户填写；历史记录为空',
+    `fee_amount` DECIMAL(10, 2) NOT NULL DEFAULT 10.00 COMMENT '实际扣除的服务费（元）= max(10, 文件金额 × 1%)，撤销或驳回时原样退还',
     `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '状态：PENDING-待盖章，COMPLETED-已完成，REJECTED-已驳回，CANCELLED-已取消',
     `reject_reason` VARCHAR(500) DEFAULT NULL COMMENT '驳回原因',
     `operator_id` BIGINT DEFAULT NULL COMMENT '盖章交付操作人ID',
@@ -332,6 +333,26 @@ CREATE TABLE `invoice_event` (
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_unicode_ci
   COMMENT='发票流转事件表';
+
+-- 接口文档（OPENAPI.md）版本表
+CREATE TABLE `api_doc_version` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '文档版本ID',
+    `version` VARCHAR(50) NOT NULL COMMENT '版本号，如 2026.11.26',
+    `summary` VARCHAR(1000) NOT NULL COMMENT '更新说明',
+    `file_name` VARCHAR(255) NOT NULL COMMENT '上传时的文件名',
+    `content` MEDIUMTEXT NOT NULL COMMENT '文档内容（Markdown，UTF-8）',
+    `content_sha256` CHAR(64) NOT NULL COMMENT '内容 SHA-256（小写十六进制），用作 ETag',
+    `file_size` INT NOT NULL COMMENT '文档大小（字节）',
+    `is_current` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否为当前发布版本：1-是，0-否',
+    `uploaded_by` BIGINT NOT NULL COMMENT '上传管理员ID',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上传时间',
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间（含设为当前版本）',
+    UNIQUE KEY `uk_api_doc_version` (`version`),
+    INDEX `idx_api_doc_current` (`is_current`)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci
+  COMMENT='接口文档版本表';
 
 -- 默认账号：admin（高强度密码），user / user123
 INSERT INTO `user` (`id`, `username`, `password`, `role`) VALUES

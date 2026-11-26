@@ -198,7 +198,7 @@ class UserQuotaServiceTest {
                 () -> service.adjustQuotaForInvoiceAmountChange(2L, new BigDecimal("50.00"), 14L, 1L));
 
         assertEquals(40002, exception.getCode());
-        org.junit.jupiter.api.Assertions.assertTrue(exception.getMessage().contains("用户剩余额度不足"));
+        org.junit.jupiter.api.Assertions.assertTrue(exception.getMessage().contains("用户余额不足"));
         verify(userQuotaMapper, never()).updateById(any(UserQuota.class));
         verify(transactionMapper, never()).insert(any(UserQuotaTransaction.class));
     }

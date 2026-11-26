@@ -10,6 +10,9 @@ export interface SealDocument {
   sourceFileExt?: string
   sealedFileName?: string
   sealedFileSize?: number
+  /** 文件金额（元），V37 之前的历史记录为空 */
+  sealAmount?: number | null
+  /** 实际扣除的服务费（元）= max(10, 文件金额 × 1%) */
   feeAmount: number
   status: 'PENDING' | 'COMPLETED' | 'REJECTED' | 'CANCELLED'
   rejectReason?: string
@@ -41,10 +44,11 @@ export const sealDocumentApi = {
     return request.get<any, UserSealQuota>('/documents/quota')
   },
 
-  // 用户直接上传待盖章文件（极简无表单，扣除10元）
-  uploadDocument(file: File) {
+  // 用户上传待盖章文件并填写文件金额，服务费 = max(10 元, 文件金额 × 1%)
+  uploadDocument(file: File, sealAmount: number) {
     const formData = new FormData()
     formData.append('file', file)
+    formData.append('sealAmount', sealAmount.toFixed(2))
     return request.post<any, SealDocument>('/documents/upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data'

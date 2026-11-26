@@ -52,7 +52,7 @@
           <div class="stat-card-content">
             <span class="stat-icon success"><Coin /></span>
             <div class="stat-copy">
-              <span class="stat-label">我的额度</span>
+              <span class="stat-label">我的余额</span>
               <strong class="stat-value quota-stat"><CountUp :value="quotaBalance" :decimals="2" prefix="¥" /></strong>
             </div>
             <p class="stat-note">可用于开票的余额</p>
@@ -293,23 +293,27 @@
             <el-table-column prop="amount" label="开票金额" width="155" align="right">
               <template #default="{ row }">
                 <div class="amount-cell-box">
-                  <span class="money-cell">{{ formatCurrency(row.amount) }}</span>
-                  <el-tooltip content="复制金额" placement="top">
-                    <el-button
-                      link
-                      type="primary"
-                      size="small"
-                      class="inline-copy-btn"
-                      :loading="copyingField === `amount-${row.id}`"
-                      @click.stop="handleCopyField(Number(row.amount).toFixed(2), `amount-${row.id}`, '金额')"
-                    >
-                      <el-icon><DocumentCopy /></el-icon>
-                    </el-button>
-                  </el-tooltip>
+                  <div class="amount-value-row">
+                    <span class="money-cell">{{ formatCurrency(row.amount) }}</span>
+                    <el-tooltip content="复制金额" placement="top">
+                      <el-button
+                        link
+                        type="primary"
+                        size="small"
+                        class="inline-copy-btn"
+                        :loading="copyingField === `amount-${row.id}`"
+                        @click.stop="handleCopyField(Number(row.amount).toFixed(2), `amount-${row.id}`, '金额')"
+                      >
+                        <el-icon><DocumentCopy /></el-icon>
+                      </el-button>
+                    </el-tooltip>
+                  </div>
                   <span
-                    v-if="row.deductedQuota != null && Number(row.deductedQuota) > 0 && Math.abs(Number(row.deductedQuota) - Number(row.amount)) > 0.001"
+                    v-if="row.deductedQuota != null && Number(row.deductedQuota) > 0"
                     class="deducted-quota-sub"
-                    :title="`实际扣除额度: ¥${Number(row.deductedQuota).toFixed(2)}`"
+                    :class="{ 'is-refunded': isDeductionRefunded(row) }"
+                    data-testid="deducted-amount"
+                    :title="deductedAmountTitle(row)"
                   >
                     扣: ¥{{ Number(row.deductedQuota).toFixed(2) }}
                   </span>
@@ -324,7 +328,7 @@
                   effect="plain"
                   size="small"
                   class="seller-tech-tag"
-                  title="科技公司（普4%/专10%）"
+                  title="科技公司（普票 免税、1%~5% / 专票 1%~13%）"
                 >
                   科技公司
                 </el-tag>
@@ -334,7 +338,7 @@
                   effect="plain"
                   size="small"
                   class="seller-default-tag"
-                  title="普通公司（普3%/专9%）"
+                  title="普通公司（普票 免税、6%~13% / 专票 6%~13%）"
                 >
                   普通公司
                 </el-tag>
@@ -343,11 +347,11 @@
             <el-table-column prop="invoiceType" label="开票类型" width="195">
               <template #default="{ row }">
                 <div class="invoice-type-cell">
-                  <span v-if="row.invoiceCategory === 'VAT_SPECIAL'" class="vat-special-badge" :title="row.sellerCompany === 'TECH' ? '增值税专用发票（科技公司），额度按 3.33 倍扣除' : '增值税专用发票（普通公司），额度按 3 倍扣除'">
+                  <span v-if="row.invoiceCategory === 'VAT_SPECIAL'" class="vat-special-badge" :title="row.sellerCompany === 'TECH' ? '增值税专用发票（科技公司），扣除费率 = 税率 + 5%' : '增值税专用发票（普通公司），扣除费率 = 税率 + 4%'">
                     <el-icon class="vat-special-ico"><Tickets /></el-icon>
                     <span>专票</span>
                   </span>
-                  <span v-else class="normal-badge" :title="row.sellerCompany === 'TECH' ? '增值税普通发票（科技公司），额度按 1.33 倍扣除' : '增值税普通发票（普通公司），额度按 1 倍扣除'">
+                  <span v-else class="normal-badge" :title="row.sellerCompany === 'TECH' ? '增值税普通发票（科技公司），扣除费率 = 税率 + 4%' : '增值税普通发票（普通公司），扣除费率 = 税率 + 3%'">
                     <el-icon class="normal-ico"><Document /></el-icon>
                     <span>普票</span>
                   </span>
@@ -421,7 +425,7 @@
                 </el-tooltip>
                 <el-tooltip
                   v-else-if="row.status === 'COMPLETED' && row.redFlushStatus === 'COMPLETED'"
-                  :content="`该发票已红冲作废，额度已退还${row.redFlushRemark ? '（备注：' + row.redFlushRemark + '）' : ''}`"
+                  :content="`该发票已红冲作废，扣除金额已退还${row.redFlushRemark ? '（备注：' + row.redFlushRemark + '）' : ''}`"
                   placement="top"
                 >
                   <el-tag class="status-tag" :class="getStatusClass(row)">
@@ -759,7 +763,7 @@
                     <el-icon><DocumentCopy /></el-icon>
                   </el-button>
                   <span
-                    v-if="row.deductedQuota != null && Number(row.deductedQuota) > 0 && Math.abs(Number(row.deductedQuota) - Number(row.amount)) > 0.001"
+                    v-if="row.deductedQuota != null && Number(row.deductedQuota) > 0"
                     class="deducted-quota-sub"
                     style="margin-left: 6px; font-weight: normal;"
                   >
@@ -778,7 +782,7 @@
               <div class="mobile-detail-with-copy">
                 <dt>开票类型</dt>
                 <dd :class="{ 'warning-invoice-type-text': (row.invoiceType?.trim() || '技术服务费') !== '技术服务费' }">
-                  <span v-if="row.invoiceCategory === 'VAT_SPECIAL'" class="vat-special-badge" title="增值税专用发票（专票），额度按 3 倍扣除">
+                  <span v-if="row.invoiceCategory === 'VAT_SPECIAL'" class="vat-special-badge" title="增值税专用发票（专票）">
                     <el-icon class="vat-special-ico"><Tickets /></el-icon>
                     <span>专票</span>
                   </span>
@@ -888,7 +892,7 @@
             </div>
             <div v-else-if="row.status === 'CANCELLED'" class="record-pending-note is-cancelled">
               <CircleClose />
-              <span>申请已取消，额度已退还</span>
+              <span>申请已取消，扣除金额已退还</span>
             </div>
             <div v-else class="record-pending-note">
               <Clock />
@@ -1053,13 +1057,13 @@
               <span class="category-label normal-label">
                 <el-icon><OfficeBuilding /></el-icon>普通公司
               </span>
-              <span class="category-desc">基础扣款公司（普 3% / 专 9%）</span>
+              <span class="category-desc">（税率 {{ describeTaxRateRange('DEFAULT', form.invoiceCategory) }}）</span>
             </el-radio>
             <el-radio value="TECH">
               <span class="category-label tech-label">
                 <el-icon><OfficeBuilding /></el-icon>科技公司
               </span>
-              <span class="category-desc category-desc--warning">科技开票公司（普 4% / 专 10%）</span>
+              <span class="category-desc category-desc--warning">（普 1%~5% / 专 1%~13%）</span>
             </el-radio>
           </el-radio-group>
         </el-form-item>
@@ -1076,14 +1080,23 @@
           </el-select>
         </el-form-item>
         <el-form-item label="免税/税率" prop="taxRate">
-          <el-select v-model="form.taxRate" placeholder="请选择是否免税" style="width: 100%" data-testid="tax-rate-select">
+          <el-select v-model="form.taxRate" placeholder="请选择税率" style="width: 100%" data-testid="tax-rate-select">
             <el-option
-              v-for="option in getTaxRateOptions(form.sellerCompany)"
+              v-for="option in getTaxRateOptionsWithFee(form.sellerCompany, form.invoiceCategory)"
               :key="option.value"
               :label="option.label"
               :value="option.value"
             />
           </el-select>
+          <div class="vat-special-hint" :class="{ 'tech-hint': form.sellerCompany === 'TECH' }" data-testid="deduct-hint">
+            <el-icon class="hint-icon"><InfoFilled /></el-icon>
+            <span v-if="formDeductRate === null">请选择税率后显示预计扣除金额</span>
+            <span v-else>
+              预计扣除金额：<strong>¥{{ formTotalDeduct.toFixed(2) }}</strong>
+              （开票金额 ¥{{ (form.amount || 0).toFixed(2) }}<template v-if="(form.count || 1) > 1"> × {{ form.count }} 张</template>
+              × 扣除费率 {{ formDeductRate }}%；扣除费率 = {{ describeDeductRate(form.taxRate, form.sellerCompany, form.invoiceCategory) }}）
+            </span>
+          </div>
         </el-form-item>
         <el-form-item label="发票票种" prop="invoiceCategory">
           <el-radio-group v-model="form.invoiceCategory" class="invoice-category-group">
@@ -1091,32 +1104,21 @@
               <span class="category-label normal-label">
                 <span class="normal-badge-inline">普</span>普票
               </span>
-              <span class="category-desc">增值税普通发票（{{ form.sellerCompany === 'TECH' ? '4% 费率，扣 1.33 倍额度' : '3% 费率，扣 1 倍额度' }}）</span>
+              <span class="category-desc">（税率 {{ describeTaxRateRange(form.sellerCompany, 'NORMAL') }}）</span>
             </el-radio>
             <el-radio value="VAT_SPECIAL">
               <span class="category-label vat-special-label">
                 <span class="vat-special-badge-inline">专</span>专票
               </span>
-              <span class="category-desc category-desc--warning">增值税专用发票（{{ form.sellerCompany === 'TECH' ? '10% 费率，扣 3.33 倍额度' : '9% 费率，扣 3 倍额度' }}）</span>
+              <span class="category-desc category-desc--warning">（税率 {{ describeTaxRateRange(form.sellerCompany, 'VAT_SPECIAL') }}）</span>
             </el-radio>
           </el-radio-group>
-          <div class="vat-special-hint" :class="{ 'tech-hint': form.sellerCompany === 'TECH' }">
-            <el-icon class="hint-icon"><InfoFilled /></el-icon>
-            <span v-if="(form.count || 1) > 1">
-              预计实际扣除额度：<strong>¥{{ (calculateSingleQuotaDeduct(form.amount || 0, form.invoiceCategory, form.sellerCompany) * (form.count || 1)).toFixed(2) }}</strong>
-              （开票金额 ¥{{ (form.amount || 0).toFixed(2) }} × {{ form.count }} 张，{{ form.sellerCompany === 'TECH' ? '科技公司' : '普通公司' }}{{ form.invoiceCategory === 'VAT_SPECIAL' ? '专票' : '普票' }}倍率 {{ getFeeMultiplierDisplay(form.invoiceCategory, form.sellerCompany) }}）
-            </span>
-            <span v-else>
-              预计实际扣除额度：<strong>¥{{ calculateSingleQuotaDeduct(form.amount || 0, form.invoiceCategory, form.sellerCompany).toFixed(2) }}</strong>
-              （开票金额 ¥{{ (form.amount || 0).toFixed(2) }}，{{ form.sellerCompany === 'TECH' ? '科技公司' : '普通公司' }}{{ form.invoiceCategory === 'VAT_SPECIAL' ? '专票' : '普票' }}倍率 {{ getFeeMultiplierDisplay(form.invoiceCategory, form.sellerCompany) }}）
-            </span>
-          </div>
         </el-form-item>
-        <!-- 多张发票开票与额度扣除预览 -->
+        <!-- 多张发票开票与扣除金额预览 -->
         <div v-if="(form.count || 1) > 1" class="multi-invoice-summary">
           <el-icon class="summary-icon"><InfoFilled /></el-icon>
           <span>
-            共 <strong>{{ form.count }}</strong> 张，单张 ¥{{ (form.amount || 0).toFixed(2) }}，合计开票金额：<strong>¥{{ ((form.amount || 0) * (form.count || 1)).toFixed(2) }}</strong>，预计合计扣除额度：<strong>¥{{ (calculateSingleQuotaDeduct(form.amount || 0, form.invoiceCategory, form.sellerCompany) * (form.count || 1)).toFixed(2) }}</strong>
+            共 <strong>{{ form.count }}</strong> 张，单张 ¥{{ (form.amount || 0).toFixed(2) }}，合计开票金额：<strong>¥{{ ((form.amount || 0) * (form.count || 1)).toFixed(2) }}</strong>，预计合计扣除金额：<strong>¥{{ formTotalDeduct.toFixed(2) }}</strong>
           </span>
         </div>
         <el-form-item label="备注" prop="remark">
@@ -1288,7 +1290,7 @@
           show-icon
           class="red-flush-alert"
           title="红冲说明"
-          description="提交红冲申请后，开票员将核实发票信息并标记作废冲红；标记确认后，系统将自动把该发票实际扣除的额度全额退还至您的开票额度账户。"
+          description="提交红冲申请后，开票员将核实发票信息并标记作废冲红；标记确认后，系统将自动把该发票实际扣除的金额全额退还至您的账户余额。"
         />
         <div class="target-invoice-summary">
           <div class="summary-item">
@@ -1310,9 +1312,9 @@
             </el-tag>
           </div>
           <div class="summary-item">
-            <span class="summary-label">预计退还额度：</span>
+            <span class="summary-label">预计退还金额：</span>
             <span class="money-cell" style="color: #059669; font-weight: bold;">
-              {{ formatCurrency(targetRedFlushInvoice.deductedQuota != null && Number(targetRedFlushInvoice.deductedQuota) > 0 ? targetRedFlushInvoice.deductedQuota : calculateSingleQuotaDeduct(Number(targetRedFlushInvoice.amount || 0), targetRedFlushInvoice.invoiceCategory, targetRedFlushInvoice.sellerCompany)) }}
+              {{ formatCurrency(resolveDeductedAmount(targetRedFlushInvoice)) }}
             </span>
           </div>
           <div class="summary-item">
@@ -1417,7 +1419,7 @@ import {
   ZoomIn
 } from '@element-plus/icons-vue'
 import { invoiceApi, type Invoice, type InvoiceRequest, type BatchInvoiceItemRequest } from '@/api/invoice'
-import { getTaxRateOptions, coerceTaxRateForSeller, DEFAULT_TAX_RATE, formatTaxRate } from '@/utils/taxRate'
+import { getTaxRateOptionsWithFee, coerceTaxRate, validateTaxRateFor, DEFAULT_TAX_RATE, formatTaxRate, calculateDeductAmount, getDeductRatePercent, describeDeductRate, describeTaxRateRange } from '@/utils/taxRate'
 import { quotaApi } from '@/api/quota'
 import AppHeader from '@/components/AppHeader.vue'
 import AnimatedContent from '@/components/bits/AnimatedContent.vue'
@@ -1450,20 +1452,22 @@ const submissionTypeFilter = ref<'ALL' | 'API' | 'MANUAL'>('ALL')
 const categoryFilter = ref<'ALL' | 'NORMAL' | 'VAT_SPECIAL'>('ALL')
 const sellerCompanyFilter = ref<'ALL' | 'DEFAULT' | 'TECH'>('ALL')
 
-const calculateSingleQuotaDeduct = (amount: number, category?: string, sellerCompany?: string): number => {
-  const isTech = sellerCompany === 'TECH'
-  const isSpecial = category === 'VAT_SPECIAL'
-  const feeRate = isTech ? (isSpecial ? 0.10 : 0.04) : (isSpecial ? 0.09 : 0.03)
-  return Math.round((amount * feeRate / 0.03) * 100) / 100
+/** 旧记录缺少实际扣除金额时，按开票时记录的扣除费率还原（退还金额以开票时实际扣除为准） */
+/** 已取消或已红冲的发票，扣款已原样退还 */
+const isDeductionRefunded = (row: Invoice) => row.status === 'CANCELLED' || row.redFlushStatus === 'COMPLETED'
+
+const deductedAmountTitle = (row: Invoice) => {
+  const rate = row.feeRate != null ? `，扣除费率 ${Math.round(Number(row.feeRate) * 10000) / 100}%` : ''
+  const base = `实际扣款 ¥${Number(row.deductedQuota).toFixed(2)}（开票金额 ¥${Number(row.amount).toFixed(2)}${rate}）`
+  return isDeductionRefunded(row) ? `${base}，已退还至余额` : base
 }
 
-const getFeeMultiplierDisplay = (category?: string, sellerCompany?: string): string => {
-  const isTech = sellerCompany === 'TECH'
-  const isSpecial = category === 'VAT_SPECIAL'
-  if (isTech) {
-    return isSpecial ? '3.33 倍 (10%)' : '1.33 倍 (4%)'
-  }
-  return isSpecial ? '3.00 倍 (9%)' : '1.00 倍 (3%)'
+const resolveDeductedAmount = (invoice: Invoice): number => {
+  if (invoice.deductedQuota != null && Number(invoice.deductedQuota) > 0) return Number(invoice.deductedQuota)
+  const rate = invoice.feeRate != null
+    ? Number(invoice.feeRate)
+    : (getDeductRatePercent(invoice.taxRate || DEFAULT_TAX_RATE, invoice.sellerCompany, invoice.invoiceCategory) ?? 0) / 100
+  return Math.round(Math.round(Number(invoice.amount || 0) * 100) * rate) / 100
 }
 const dateRange = ref<[string, string] | null>(null)
 const dateShortcuts = [
@@ -1739,10 +1743,26 @@ const form = reactive<InvoiceRequest & { count: number }>({
   remark: ''
 })
 
-// 普通公司仅支持免税：切换出票主体后若当前税率不可选，自动回落为免税
-watch(() => form.sellerCompany, (sellerCompany) => {
-  form.taxRate = coerceTaxRateForSeller(form.taxRate, sellerCompany)
+// 可选税率随「出票主体 + 票种」变化：切换后若当前税率不可选，普票回落为免税，专票清空待重新选择
+watch(() => [form.sellerCompany, form.invoiceCategory] as const, ([sellerCompany, invoiceCategory]) => {
+  form.taxRate = coerceTaxRate(form.taxRate, sellerCompany, invoiceCategory)
 })
+
+/** 当前表单的扣除费率（%）与预计合计扣除金额；未选税率时费率为 null、金额为 0 */
+const formDeductRate = computed(() => getDeductRatePercent(form.taxRate, form.sellerCompany, form.invoiceCategory))
+const formTotalDeduct = computed(() => {
+  const single = calculateDeductAmount(form.amount || 0, form.taxRate, form.sellerCompany, form.invoiceCategory) ?? 0
+  return Math.round(single * 100 * (Number(form.count) || 1)) / 100
+})
+
+const validateFormTaxRate = (_rule: unknown, value: string, callback: (error?: Error) => void) => {
+  if (!value) {
+    callback(new Error(form.invoiceCategory === 'VAT_SPECIAL' ? '专票必须选择税率' : '请选择税率'))
+    return
+  }
+  const message = validateTaxRateFor(value, form.sellerCompany, form.invoiceCategory)
+  callback(message ? new Error(message) : undefined)
+}
 
 const pendingCount = computed(() => invoices.value.filter(invoice => invoice.status === 'PENDING').length)
 const completedCount = computed(() => invoices.value.filter(invoice => invoice.status === 'COMPLETED' && invoice.redFlushStatus !== 'COMPLETED').length)
@@ -1769,7 +1789,8 @@ const rules = {
     { required: true, message: '请输入开票数量', trigger: 'blur' },
     { type: 'integer', min: 1, max: 100, message: '开票数量必须为 1 到 100 之间的整数', trigger: 'change' }
   ],
-  invoiceType: [{ required: true, message: '请选择开票类型', trigger: 'change' }]
+  invoiceType: [{ required: true, message: '请选择开票类型', trigger: 'change' }],
+  taxRate: [{ required: true, validator: validateFormTaxRate, trigger: 'change' }]
 }
 
 const formatCurrency = (amount: number) => new Intl.NumberFormat('zh-CN', {
@@ -1908,7 +1929,7 @@ let aiParseSessionId = 0
 const showSubmitDialog = () => {
   form.count = 1
   form.sellerCompany = 'DEFAULT'
-  form.taxRate = DEFAULT_TAX_RATE
+  form.taxRate = coerceTaxRate(DEFAULT_TAX_RATE, form.sellerCompany, form.invoiceCategory)
   submitDialogVisible.value = true
 }
 
@@ -2058,23 +2079,13 @@ const handleSubmit = async () => {
     }
 
     const count = Number(form.count) || 1
-    // 检查额度是否充足（按出票主体与票种倍率扣除）
-    const singleQuota = calculateSingleQuotaDeduct(form.amount, form.invoiceCategory, form.sellerCompany)
-    const requiredQuota = singleQuota * count
-    if (requiredQuota > quotaBalance.value) {
-      if (form.sellerCompany === 'TECH') {
-        ElMessage.error(
-          form.invoiceCategory === 'VAT_SPECIAL'
-            ? `额度不足，当前余额 ¥${quotaBalance.value.toFixed(2)}，${count > 1 ? `共 ${count} 张科技公司专票` : '科技公司专票'}按 3.33 倍扣除需 ¥${requiredQuota.toFixed(2)}`
-            : `额度不足，当前余额 ¥${quotaBalance.value.toFixed(2)}，${count > 1 ? `共 ${count} 张科技公司发票` : '科技公司发票'}按 1.33 倍扣除需 ¥${requiredQuota.toFixed(2)}`
-        )
-      } else {
-        ElMessage.error(
-          form.invoiceCategory === 'VAT_SPECIAL'
-            ? `额度不足，当前余额 ¥${quotaBalance.value.toFixed(2)}，${count > 1 ? `共 ${count} 张专票` : '专票'}按 3 倍扣除需 ¥${requiredQuota.toFixed(2)}`
-            : `额度不足，当前余额 ¥${quotaBalance.value.toFixed(2)}，${count > 1 ? `共 ${count} 张发票` : ''}需要 ¥${requiredQuota.toFixed(2)}`
-        )
-      }
+    // 检查余额是否充足：扣除金额 = 开票金额 × 扣除费率（税率 + 加点）
+    const requiredAmount = formTotalDeduct.value
+    if (requiredAmount > quotaBalance.value) {
+      ElMessage.error(
+        `余额不足，当前余额 ¥${quotaBalance.value.toFixed(2)}，${count > 1 ? `共 ${count} 张` : '本次'}需扣除 ¥${requiredAmount.toFixed(2)}`
+        + `（开票金额 × 扣除费率 ${formDeductRate.value}%）`
+      )
       return
     }
 
@@ -2239,15 +2250,8 @@ const handleCopyField = async (text: string, fieldId: string, fieldName: string)
 const handleCancel = async (row: Invoice) => {
   if (cancellingId.value !== null) return
   
-  const refundAmount = row.deductedQuota != null && Number(row.deductedQuota) > 0
-    ? Number(row.deductedQuota)
-    : calculateSingleQuotaDeduct(Number(row.amount || 0), row.invoiceCategory, row.sellerCompany)
-  const isVatSpecial = row.invoiceCategory === 'VAT_SPECIAL'
-  const isTech = row.sellerCompany === 'TECH'
-  const tagText = isTech ? (isVatSpecial ? '科技公司专票' : '科技公司普票') : (isVatSpecial ? '专票' : '')
-  const refundText = tagText
-    ? `取消后将退还实际扣除额度 ${formatCurrency(refundAmount)} (${tagText}规则) 到您的账户余额`
-    : `取消后将退还开票金额 ${formatCurrency(row.amount)} 到您的账户余额`
+  const refundAmount = resolveDeductedAmount(row)
+  const refundText = `取消后将退还开票时实际扣除的 ${formatCurrency(refundAmount)} 到您的账户余额`
 
   try {
     await ElMessageBox.confirm(
@@ -2668,11 +2672,10 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 
-.amount-cell-box {
+.amount-value-row {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex-wrap: wrap;
   justify-content: flex-end;
 }
 
@@ -3771,6 +3774,11 @@ onBeforeUnmount(() => {
   color: #ea580c;
   font-weight: 500;
   margin-top: 2px;
+}
+
+.deducted-quota-sub.is-refunded {
+  color: var(--el-text-color-placeholder);
+  text-decoration: line-through;
 }
 
 .seller-tech-tag {

@@ -21,6 +21,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +34,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -84,23 +87,66 @@ public class SealDocumentService {
     public record UploadResult(SealDocumentResponse document, boolean duplicate) {}
 
     /**
-     * 用户上传待盖章文件（无需表单，格式不限，原子前置扣款 10 元）
+     * 扣费流水备注，例如「申请文件盖章扣费（文件金额 ¥5000.00 × 1% = ¥50.00；合同.pdf）」；
+     * 文件名过长时截断，保证不超过流水备注列宽
+     */
+    static String buildDeductRemark(String fileName, BigDecimal sealAmount, BigDecimal sealFee) {
+        String formula = sealFee.compareTo(UserSealQuotaService.SINGLE_SEAL_FEE) == 0
+                && sealAmount.multiply(UserSealQuotaService.SEAL_FEE_RATE).compareTo(UserSealQuotaService.SINGLE_SEAL_FEE) < 0
+                ? "文件金额 ¥" + sealAmount.toPlainString() + "，不足 ¥1000 按起步价 ¥10.00"
+                : "文件金额 ¥" + sealAmount.toPlainString() + " × 1% = ¥" + sealFee.toPlainString();
+        String prefix = "申请文件盖章扣费（" + formula + "；";
+        int room = MAX_TRANSACTION_REMARK_LENGTH - prefix.length() - 1;
+        String name = fileName == null ? "" : fileName;
+        if (name.length() > room) {
+            name = name.substring(0, Math.max(0, room - 1)) + "…";
+        }
+        return prefix + name + "）";
+    }
+
+    /** 文件金额：最多 10 位整数、2 位小数（服务费上限 99,999,999.99 与 fee_amount 列宽一致） */
+    private static final Pattern SEAL_AMOUNT_PATTERN = Pattern.compile("^\\d{1,10}(?:\\.\\d{1,2})?$");
+    private static final int MAX_TRANSACTION_REMARK_LENGTH = 255;
+
+    /**
+     * 用户上传待盖章文件（格式不限），按文件金额计算服务费并原子前置扣款
      */
     @Transactional
-    public SealDocumentResponse uploadSourceDocument(Long userId, MultipartFile file) {
-        return uploadSourceDocument(userId, file, null).document();
+    public SealDocumentResponse uploadSourceDocument(Long userId, MultipartFile file, String sealAmount) {
+        return uploadSourceDocument(userId, file, sealAmount, null).document();
+    }
+
+    /**
+     * 校验并标准化文件金额（必填，大于 0，最多 10 位整数和 2 位小数），不合法时抛出 40003
+     */
+    public static BigDecimal normalizeSealAmount(String sealAmount) {
+        String value = sealAmount == null ? "" : sealAmount.trim().replace(",", "");
+        if (value.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, 40003, "文件金额不能为空，请填写需盖章文件的金额");
+        }
+        if (!SEAL_AMOUNT_PATTERN.matcher(value).matches()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, 40003, "文件金额格式不正确，最多 10 位整数和 2 位小数");
+        }
+        BigDecimal amount = new BigDecimal(value).setScale(2, RoundingMode.UNNECESSARY);
+        if (amount.signum() <= 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, 40003, "文件金额必须大于 0");
+        }
+        return amount;
     }
 
     /**
      * 上传待盖章文件，按 (userId, idempotencyKey) 防重。
-     * 相同幂等键 + 文件名、大小、内容 SHA-256 均相同：直接返回已有记录，不再扣费；
-     * 相同幂等键但文件不同（包括同名不同内容）：拒绝，避免调用方误用幂等键。
+     * 相同幂等键 + 文件名、大小、内容 SHA-256、文件金额均相同：直接返回已有记录，不再扣费；
+     * 相同幂等键但文件或文件金额不同：拒绝，避免调用方误用幂等键。
+     * 服务费 = max(10 元, 文件金额 × 1%)，见 {@link UserSealQuotaService#calculateSealFee(BigDecimal)}。
      */
     @Transactional
-    public UploadResult uploadSourceDocument(Long userId, MultipartFile file, String idempotencyKey) {
+    public UploadResult uploadSourceDocument(Long userId, MultipartFile file, String sealAmount, String idempotencyKey) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, 40001, "请选择待上传的文件");
         }
+        BigDecimal normalizedSealAmount = normalizeSealAmount(sealAmount);
+        BigDecimal sealFee = UserSealQuotaService.calculateSealFee(normalizedSealAmount);
 
         String originalFilename = StringUtils.cleanPath(
                 file.getOriginalFilename() != null ? file.getOriginalFilename() : "document"
@@ -145,6 +191,11 @@ public class SealDocumentService {
                     throw new BusinessException(HttpStatus.CONFLICT, 40903,
                             "Idempotency-Key 已用于其他文件，请为新文件使用新的 Idempotency-Key");
                 }
+                // V37 之前的记录没有文件金额，无法比较
+                if (existing.getSealAmount() != null && existing.getSealAmount().compareTo(normalizedSealAmount) != 0) {
+                    throw new BusinessException(HttpStatus.CONFLICT, 40903,
+                            "Idempotency-Key 已用于文件金额不同的申请，请为新申请使用新的 Idempotency-Key");
+                }
                 return new UploadResult(toResponse(existing, null), true);
             }
         }
@@ -158,7 +209,8 @@ public class SealDocumentService {
         document.setSourceFileSize(file.getSize());
         document.setSourceFileSha256(sourceSha256);
         document.setSourceFileExt(extension);
-        document.setFeeAmount(UserSealQuotaService.SINGLE_SEAL_FEE);
+        document.setSealAmount(normalizedSealAmount);
+        document.setFeeAmount(sealFee);
         document.setStatus(STATUS_PENDING);
         document.setIsProcessed(false);
         document.setCreatedAt(LocalDateTime.now());
@@ -171,10 +223,10 @@ public class SealDocumentService {
                     "相同 Idempotency-Key 的上传请求正在处理，请稍后通过列表接口查询结果");
         }
 
-        // 2. 前置扣除 10 元盖章额度（排他锁校验并扣减，余额不足直接抛出异常终止，不产生物理文件）
+        // 2. 前置扣除服务费（排他锁校验并扣减，余额不足直接抛出异常终止，不产生物理文件）
         userSealQuotaService.deductQuota(
-                userId, document.getId(), UserSealQuotaService.SINGLE_SEAL_FEE,
-                "申请文件盖章扣费（" + originalFilename + "）"
+                userId, document.getId(), sealFee,
+                buildDeductRemark(originalFilename, normalizedSealAmount, sealFee)
         );
 
         // 3. 落盘保存文件到物理磁盘
@@ -571,6 +623,7 @@ public class SealDocumentService {
         resp.setSourceFileExt(d.getSourceFileExt());
         resp.setSealedFileName(d.getSealedFileName());
         resp.setSealedFileSize(d.getSealedFileSize());
+        resp.setSealAmount(d.getSealAmount());
         resp.setFeeAmount(d.getFeeAmount());
         resp.setStatus(d.getStatus());
         resp.setRejectReason(d.getRejectReason());

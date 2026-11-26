@@ -1,5 +1,5 @@
 <template>
-  <header class="app-header">
+  <header class="app-header" :class="{ 'has-admin-nav': userStore.role === 'ADMIN' }">
     <div class="header-brand">
       <span class="header-brand-mark"><Tickets /></span>
       <div class="header-copy">
@@ -35,6 +35,10 @@
         <Promotion />
         <span>公告管理</span>
       </router-link>
+      <router-link to="/admin/api-docs" exact-active-class="is-active">
+        <Notebook />
+        <span>接口文档</span>
+      </router-link>
     </nav>
     <nav v-else-if="userStore.role === 'INVOICE_CLERK'" class="admin-nav" aria-label="开票员功能导航">
       <router-link to="/admin" exact-active-class="is-active" class="nav-with-badge">
@@ -59,7 +63,7 @@
       </router-link>
       <router-link to="/user/quota" exact-active-class="is-active">
         <Wallet />
-        <span>我的额度</span>
+        <span>我的余额</span>
       </router-link>
       <router-link to="/guide" exact-active-class="is-active">
         <Reading />
@@ -130,6 +134,7 @@ import {
   DataAnalysis,
   DocumentChecked,
   Files,
+  Notebook,
   Promotion,
   QuestionFilled,
   Reading,
@@ -454,6 +459,7 @@ onBeforeUnmount(() => {
 
 .header-copy {
   min-width: 0;
+  white-space: nowrap;
 }
 
 .product-name {
@@ -663,6 +669,24 @@ h1 {
 .user-copy small {
   color: var(--color-text-muted);
   font-size: 10px;
+}
+
+/* 管理员导航项较多：中等宽度屏幕上导航单独占一行，避免挤压左侧系统名称 */
+@media (min-width: 769px) and (max-width: 1440px) {
+  .app-header.has-admin-nav {
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+
+  .app-header.has-admin-nav .admin-nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .app-header.has-admin-nav .header-actions {
+    margin-left: auto;
+  }
 }
 
 @media (max-width: 768px) {
