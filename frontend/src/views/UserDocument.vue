@@ -20,7 +20,7 @@
           </div>
           <div class="stat-footer">
             <div class="quota-count-tag">
-              按起步价约可盖章 <strong>{{ sealQuota.availableCount || 0 }}</strong> 次（{{ SEAL_FEE_RULE_TEXT }}）
+              按最低起步价 ¥{{ MIN_SEAL_FEE }} 约可盖章 <strong>{{ sealQuota.availableCount || 0 }}</strong> 次
             </div>
             <el-button type="primary" size="default" :icon="Plus" class="recharge-btn" @click="openRechargeDialog">
               充值盖章额度
@@ -60,14 +60,31 @@
       <section class="upload-section-card">
         <div class="section-heading">
           <div>
-            <h2>填写金额 · 上传送盖</h2>
-            <p class="section-desc">先填写需盖章文件的金额，再上传证明原件，系统按金额自动扣除服务费，发票方盖章后将上传交付。</p>
+            <h2>选择公司 · 填写金额 · 上传送盖</h2>
+            <p class="section-desc">先选择盖章公司并填写需盖章文件的金额，再上传证明原件，系统按所选公司的标准自动扣除服务费，发票方盖章后将上传交付。</p>
           </div>
-          <div class="fee-badge">
-            <el-tag type="success" size="large" effect="light" round>
-              {{ SEAL_FEE_RULE_TEXT }}
-            </el-tag>
-          </div>
+        </div>
+
+        <div class="seal-company-row">
+          <span id="seal-company-label" class="seal-amount-label"><span class="required-mark">*</span>盖章公司</span>
+          <el-radio-group
+            v-model="sealCompany"
+            aria-labelledby="seal-company-label"
+            data-testid="seal-company-select"
+            class="seal-company-group"
+            :disabled="isUploading"
+          >
+            <el-radio
+              v-for="company in SEAL_COMPANIES"
+              :key="company.name"
+              :value="company.name"
+              border
+              class="seal-company-option"
+            >
+              <span class="seal-company-name">{{ company.name }}</span>
+              <span class="seal-company-rule">{{ sealCompanyRuleText(company) }}</span>
+            </el-radio>
+          </el-radio-group>
         </div>
 
         <div class="seal-amount-row">
@@ -87,8 +104,9 @@
           />
           <div class="seal-fee-hint" :class="{ 'is-empty': sealFee === null }" data-testid="seal-fee-hint">
             <el-icon><InfoFilled /></el-icon>
-            <span v-if="sealFee === null">请先填写文件金额，不足 ¥1,000 按起步价 ¥10，¥1,000 及以上按文件金额的 1% 计算</span>
-            <span v-else>预计服务费：<strong>¥{{ formatMoney(sealFee) }}</strong>（{{ describeSealFee(sealAmount) }}）</span>
+            <span v-if="!selectedCompany">请先选择盖章公司，不同公司的服务费标准不同</span>
+            <span v-else-if="sealFee === null">请填写文件金额：不足 ¥1,000 按起步价 ¥{{ selectedCompany.minFee }}，¥1,000 及以上按文件金额的 {{ selectedCompany.ratePercent }}% 计算</span>
+            <span v-else>预计服务费：<strong>¥{{ formatMoney(sealFee) }}</strong>（{{ describeSealFee(sealAmount, selectedCompany) }}）</span>
           </div>
         </div>
 
@@ -109,7 +127,7 @@
             <div class="upload-prompt">
               <span v-if="!isUploading" class="primary-text">点击选择文件，或将证明原件拖拽到此处</span>
               <span v-else class="primary-text">正在上传文件并扣除服务费，请稍候...</span>
-              <span class="sub-text">支持任意格式文件（PDF、Word、Excel、图片等均可），选择文件后按上方文件金额扣费并提交</span>
+              <span class="sub-text">支持任意格式文件（PDF、Word、Excel、图片等均可），选择文件后按上方所选公司和文件金额扣费并提交</span>
             </div>
           </div>
         </el-upload>
@@ -152,6 +170,13 @@
                   <span class="file-size-hint">{{ formatFileSize(row.sourceFileSize) }}</span>
                 </div>
               </div>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="盖章公司" min-width="200">
+            <template #default="{ row }">
+              <span v-if="row.sealCompany" class="seal-company-text" :title="row.sealCompany">{{ row.sealCompany }}</span>
+              <span v-else class="seal-amount-text is-legacy" title="规则调整前提交的记录未选择盖章公司">{{ formatSealCompany(row.sealCompany) }}</span>
             </template>
           </el-table-column>
 
@@ -294,7 +319,7 @@
           class="recharge-intro-alert"
         >
           <template #title>
-            <span>盖章服务费：文件金额不足 ¥1,000 按起步价 <strong>¥10.00</strong>，¥1,000 及以上按文件金额的 <strong>1%</strong>。充值金额将 1:1 存入您的独立盖章钱包中，工单驳回或撤销时全额自动退还。</span>
+            <span>盖章服务费按所选盖章公司计算：文化传播公司不足 ¥1,000 按起步价 <strong>¥10.00</strong>、¥1,000 及以上按 <strong>1%</strong>；科技公司不足 ¥1,000 按起步价 <strong>¥20.00</strong>、¥1,000 及以上按 <strong>2%</strong>。充值金额将 1:1 存入您的独立盖章钱包中，工单驳回或撤销时全额自动退还。</span>
           </template>
         </el-alert>
 
@@ -441,7 +466,8 @@ import { sealDocumentApi, type SealDocument, type UserSealQuota } from '@/api/se
 import { rechargeRequestApi } from '@/api/rechargeRequest'
 import { getImageUrl } from '@/utils/imageUrl'
 import { generateIdempotencyKey } from '@/utils/idempotency'
-import { calculateSealFee, describeSealFee, isValidSealAmount, SEAL_FEE_RULE_TEXT } from '@/utils/sealFee'
+import { calculateSealFee, describeSealFee, isValidSealAmount, MIN_SEAL_FEE } from '@/utils/sealFee'
+import { findSealCompany, formatSealCompany, SEAL_COMPANIES, sealCompanyRuleText } from '@/utils/sealCompany'
 import { saveBlobResponse } from '@/utils/download'
 
 // 钱包额度
@@ -461,9 +487,12 @@ const documents = ref<SealDocument[]>([])
 const loadingList = ref(false)
 const filterStatus = ref('ALL')
 const isUploading = ref(false)
-/** 需盖章文件的金额（元），服务费 = max(10, 金额 × 1%) */
+/** 盖章公司全称（必选），服务费标准随公司不同 */
+const sealCompany = ref<string | undefined>(undefined)
+const selectedCompany = computed(() => findSealCompany(sealCompany.value))
+/** 需盖章文件的金额（元），服务费 = max(所选公司起步价, 金额 × 所选公司费率) */
 const sealAmount = ref<number | undefined>(undefined)
-const sealFee = computed(() => calculateSealFee(sealAmount.value))
+const sealFee = computed(() => calculateSealFee(sealAmount.value, selectedCompany.value))
 
 // 充值弹窗
 const showRechargeDialog = ref(false)
@@ -649,8 +678,13 @@ const handleFileSelected = async (fileObj: any) => {
   const file = fileObj.raw
   if (!file) return
 
-  // 必须先填写文件金额，服务费按文件金额计算
-  const fee = calculateSealFee(sealAmount.value)
+  // 必须先选择盖章公司并填写文件金额，服务费按公司标准与文件金额计算
+  const company = selectedCompany.value
+  if (!company) {
+    ElMessage.warning('请先选择盖章公司')
+    return
+  }
+  const fee = calculateSealFee(sealAmount.value, company)
   if (fee === null || !isValidSealAmount(sealAmount.value)) {
     ElMessage.warning('请先填写需盖章文件的金额')
     return
@@ -659,7 +693,7 @@ const handleFileSelected = async (fileObj: any) => {
   // 校验当前余额是否足够支付本次服务费
   if ((sealQuota.balance || 0) < fee) {
     ElMessageBox.confirm(
-      `当前盖章钱包余额 ¥${formatMoney(sealQuota.balance)}，本次盖章需 ¥${formatMoney(fee)}（${describeSealFee(sealAmount.value)}）。是否立即充值？`,
+      `当前盖章钱包余额 ¥${formatMoney(sealQuota.balance)}，本次盖章（${company.name}）需 ¥${formatMoney(fee)}（${describeSealFee(sealAmount.value, company)}）。是否立即充值？`,
       '余额不足提示',
       {
         confirmButtonText: '立即充值',
@@ -674,7 +708,7 @@ const handleFileSelected = async (fileObj: any) => {
 
   isUploading.value = true
   try {
-    const created = await sealDocumentApi.uploadDocument(file, sealAmount.value)
+    const created = await sealDocumentApi.uploadDocument(file, sealAmount.value, company.name)
     ElMessage.success(`文件《${file.name}》已成功上传并扣除服务费 ¥${formatMoney(created?.feeAmount ?? fee)}，等待发票方盖章交付`)
     sealAmount.value = undefined
     await fetchQuota()
@@ -1081,8 +1115,59 @@ const formatDateTime = (val?: string) => {
   color: var(--el-text-color-placeholder);
 }
 
+.seal-company-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.seal-company-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.seal-company-group .seal-company-option {
+  height: auto;
+  margin-right: 0;
+  padding: 8px 14px 8px 10px;
+}
+
+.seal-company-option :deep(.el-radio__label) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.4;
+}
+
+.seal-company-name {
+  font-weight: 600;
+}
+
+.seal-company-rule {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--el-text-color-secondary);
+}
+
+.seal-company-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
 @media (max-width: 640px) {
   .seal-amount-input {
+    width: 100%;
+  }
+
+  .seal-company-group,
+  .seal-company-group .seal-company-option {
     width: 100%;
   }
 }

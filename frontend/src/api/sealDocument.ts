@@ -12,7 +12,9 @@ export interface SealDocument {
   sealedFileSize?: number
   /** 文件金额（元），V37 之前的历史记录为空 */
   sealAmount?: number | null
-  /** 实际扣除的服务费（元）= max(10, 文件金额 × 1%) */
+  /** 盖章公司全称，V39 之前的历史记录为空（未指定） */
+  sealCompany?: string | null
+  /** 实际扣除的服务费（元）= max(公司起步价, 文件金额 × 公司费率) */
   feeAmount: number
   status: 'PENDING' | 'COMPLETED' | 'REJECTED' | 'CANCELLED'
   rejectReason?: string
@@ -44,11 +46,12 @@ export const sealDocumentApi = {
     return request.get<any, UserSealQuota>('/documents/quota')
   },
 
-  // 用户上传待盖章文件并填写文件金额，服务费 = max(10 元, 文件金额 × 1%)
-  uploadDocument(file: File, sealAmount: number) {
+  // 用户上传待盖章文件，填写文件金额并选择盖章公司；服务费 = max(公司起步价, 文件金额 × 公司费率)
+  uploadDocument(file: File, sealAmount: number, sealCompany: string) {
     const formData = new FormData()
     formData.append('file', file)
     formData.append('sealAmount', sealAmount.toFixed(2))
+    formData.append('sealCompany', sealCompany)
     return request.post<any, SealDocument>('/documents/upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data'
@@ -77,9 +80,10 @@ export const sealDocumentApi = {
   },
 
   // 管理员/开票员：获取所有文件记录
-  getAllDocuments(status?: string, username?: string) {
+  // sealCompany：ALL 全部 / UNSPECIFIED 未指定公司的历史工单 / 公司全称
+  getAllDocuments(status?: string, username?: string, sealCompany?: string) {
     return request.get<any, SealDocument[]>('/documents/admin/all', {
-      params: { status, username }
+      params: { status, username, sealCompany }
     })
   },
 

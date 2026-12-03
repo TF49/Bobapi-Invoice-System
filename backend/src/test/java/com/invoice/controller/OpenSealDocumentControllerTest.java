@@ -88,8 +88,9 @@ class OpenSealDocumentControllerTest {
         doc.setSourceFileName("contract.pdf");
         doc.setSourceFileSize(1024L);
         doc.setSourceFileExt("pdf");
+        doc.setSealCompany(TECH);
         doc.setSealAmount(new BigDecimal("5000.00"));
-        doc.setFeeAmount(new BigDecimal("50.00"));
+        doc.setFeeAmount(new BigDecimal("100.00"));
         doc.setStatus(status);
         doc.setOperatorId(2L);
         doc.setOperatorName("clerk_a");
@@ -103,16 +104,18 @@ class OpenSealDocumentControllerTest {
     }
 
     private static final String IDEMPOTENCY_KEY = "seal-upload-20261029-0001";
+    private static final String TECH = "成都宇联山海科技有限公司";
 
     @Test
     void uploadsSourceDocument() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "contract.pdf", "application/pdf", "%PDF-1.4".getBytes());
-        when(sealDocumentService.uploadSourceDocument(eq(10L), any(), eq("5000"), eq(IDEMPOTENCY_KEY)))
+        when(sealDocumentService.uploadSourceDocument(eq(10L), any(), eq("5000"), eq(TECH), eq(IDEMPOTENCY_KEY)))
                 .thenReturn(new SealDocumentService.UploadResult(doc("PENDING"), false));
 
         mockMvc.perform(multipart("/open/v1/documents").file(file)
                         .param("sealAmount", "5000")
+                        .param("sealCompany", TECH)
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .with(authentication(auth("USER"))))
                 .andExpect(status().isOk())
@@ -122,7 +125,8 @@ class OpenSealDocumentControllerTest {
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.downloadable").value(false))
                 .andExpect(jsonPath("$.data.sealAmount").value(5000.00))
-                .andExpect(jsonPath("$.data.feeAmount").value(50.00))
+                .andExpect(jsonPath("$.data.sealCompany").value(TECH))
+                .andExpect(jsonPath("$.data.feeAmount").value(100.00))
                 // 不暴露内部用户和处理人信息
                 .andExpect(jsonPath("$.data.userId").doesNotExist())
                 .andExpect(jsonPath("$.data.operatorId").doesNotExist())
@@ -133,11 +137,12 @@ class OpenSealDocumentControllerTest {
     void returnsExistingRecordOnDuplicateUpload() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "contract.pdf", "application/pdf", "%PDF-1.4".getBytes());
-        when(sealDocumentService.uploadSourceDocument(eq(10L), any(), eq("5000"), eq(IDEMPOTENCY_KEY)))
+        when(sealDocumentService.uploadSourceDocument(eq(10L), any(), eq("5000"), eq(TECH), eq(IDEMPOTENCY_KEY)))
                 .thenReturn(new SealDocumentService.UploadResult(doc("PENDING"), true));
 
         mockMvc.perform(multipart("/open/v1/documents").file(file)
                         .param("sealAmount", "5000")
+                        .param("sealCompany", TECH)
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .with(authentication(auth("USER"))))
                 .andExpect(status().isOk())
@@ -155,7 +160,7 @@ class OpenSealDocumentControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40001));
 
-        verify(sealDocumentService, never()).uploadSourceDocument(any(), any(), any(), any());
+        verify(sealDocumentService, never()).uploadSourceDocument(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -169,19 +174,20 @@ class OpenSealDocumentControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(40001));
 
-        verify(sealDocumentService, never()).uploadSourceDocument(any(), any(), any(), any());
+        verify(sealDocumentService, never()).uploadSourceDocument(any(), any(), any(), any(), any());
     }
 
     @Test
     void hidesSealQuotaBalanceWhenInsufficient() throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "contract.pdf", "application/pdf", "%PDF-1.4".getBytes());
-        when(sealDocumentService.uploadSourceDocument(eq(10L), any(), eq("5000"), eq(IDEMPOTENCY_KEY)))
+        when(sealDocumentService.uploadSourceDocument(eq(10L), any(), eq("5000"), eq(TECH), eq(IDEMPOTENCY_KEY)))
                 .thenThrow(new BusinessException(HttpStatus.BAD_REQUEST, 40002,
                         "盖章额度不足，本次盖章需 10 元，当前可用余额 3 元，请先充值"));
 
         mockMvc.perform(multipart("/open/v1/documents").file(file)
                         .param("sealAmount", "5000")
+                        .param("sealCompany", TECH)
                         .header("Idempotency-Key", IDEMPOTENCY_KEY)
                         .with(authentication(auth("USER"))))
                 .andExpect(status().isBadRequest())

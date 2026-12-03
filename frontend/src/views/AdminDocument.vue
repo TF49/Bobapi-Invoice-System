@@ -77,6 +77,19 @@
               </template>
             </el-input>
 
+            <el-select
+              v-model="filterCompany"
+              placeholder="全部盖章公司"
+              aria-label="按盖章公司筛选"
+              data-testid="seal-company-filter"
+              style="width: 230px;"
+              @change="() => fetchDocuments()"
+            >
+              <el-option label="全部盖章公司" value="ALL" />
+              <el-option v-for="company in SEAL_COMPANIES" :key="company.name" :label="company.name" :value="company.name" />
+              <el-option label="未指定（历史工单）" value="UNSPECIFIED" />
+            </el-select>
+
             <el-button type="primary" plain :icon="Search" @click="() => fetchDocuments()">
               查询
             </el-button>
@@ -113,6 +126,13 @@
             </template>
           </el-table-column>
 
+          <el-table-column label="盖章公司" min-width="200">
+            <template #default="{ row }">
+              <span v-if="row.sealCompany" class="seal-company-tag" :title="row.sealCompany">{{ row.sealCompany }}</span>
+              <span v-else class="seal-amount-text is-legacy" title="规则调整前提交的记录未选择盖章公司">{{ formatSealCompany(row.sealCompany) }}</span>
+            </template>
+          </el-table-column>
+
           <el-table-column label="文件金额" width="130" align="right">
             <template #default="{ row }">
               <span v-if="row.sealAmount != null" class="seal-amount-text">¥{{ Number(row.sealAmount).toFixed(2) }}</span>
@@ -124,7 +144,7 @@
             <template #default="{ row }">
               <span
                 class="fee-tag"
-                :title="row.sealAmount != null ? describeSealFee(Number(row.sealAmount)) : '规则调整前的固定服务费'"
+                :title="row.sealAmount != null ? describeSealFee(Number(row.sealAmount), row.sealCompany || LEGACY_SEAL_COMPANY) : '规则调整前的固定服务费'"
               >¥{{ Number(row.feeAmount || 10).toFixed(2) }}</span>
             </template>
           </el-table-column>
@@ -263,6 +283,7 @@
         <div class="current-doc-info">
           <div><strong>原文件名：</strong>{{ currentDoc.sourceFileName }}</div>
           <div><strong>申请用户：</strong>{{ currentDoc.username || `用户#${currentDoc.userId}` }}</div>
+          <div><strong>盖章公司：</strong><span class="seal-company-strong">{{ formatSealCompany(currentDoc.sealCompany) }}</span></div>
         </div>
 
         <el-upload
@@ -371,11 +392,14 @@ import {
 import AppHeader from '@/components/AppHeader.vue'
 import { sealDocumentApi, type SealDocument } from '@/api/sealDocument'
 import { describeSealFee } from '@/utils/sealFee'
+import { formatSealCompany, LEGACY_SEAL_COMPANY, SEAL_COMPANIES } from '@/utils/sealCompany'
 import { saveBlobResponse } from '@/utils/download'
 
 const documents = ref<SealDocument[]>([])
 const loading = ref(false)
 const filterStatus = ref('ALL')
+/** 盖章公司筛选：ALL 全部；UNSPECIFIED 只看未指定公司的历史工单；其余为公司全称 */
+const filterCompany = ref('ALL')
 const searchUsername = ref('')
 
 // 统计
@@ -401,7 +425,7 @@ const fetchDocuments = async (silent = false) => {
   const seq = ++fetchSeq
   if (!silent) loading.value = true
   try {
-    const res = await sealDocumentApi.getAllDocuments(filterStatus.value, searchUsername.value)
+    const res = await sealDocumentApi.getAllDocuments(filterStatus.value, searchUsername.value, filterCompany.value)
     if (seq !== fetchSeq) return
     documents.value = res || []
   } catch (err: any) {
@@ -845,6 +869,26 @@ onBeforeUnmount(() => {
 
 .seal-amount-text {
   font-variant-numeric: tabular-nums;
+}
+
+.seal-company-tag {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+}
+
+.seal-company-strong {
+  font-weight: 600;
+  color: var(--el-color-primary);
 }
 
 .seal-amount-text.is-legacy {

@@ -67,12 +67,17 @@ public class SealDocument {
     private Long sealedFileSize;
     
     /**
+     * 盖章公司全称（取值见 SealCompany；V39 之前的记录为空，表示未指定）
+     */
+    private String sealCompany;
+
+    /**
      * 文件金额（元，用户填写；V37 之前的记录为空）
      */
     private BigDecimal sealAmount;
 
     /**
-     * 实际扣除的服务费（元）= max(10, 文件金额 × 1%)；撤销 / 驳回时按此原样退还
+     * 实际扣除的服务费（元）= max(盖章公司起步价, 文件金额 × 盖章公司费率)；撤销 / 驳回时按此原样退还
      */
     private BigDecimal feeAmount;
     

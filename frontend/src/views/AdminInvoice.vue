@@ -316,7 +316,7 @@
                   effect="plain"
                   size="small"
                   class="seller-tech-tag"
-                  title="科技公司（普票 免税、1%~5% / 专票 1%~13%）"
+                  title="科技公司（普票 免税、1%~5% / 专票 1%、3%）"
                 >
                   科技公司
                 </el-tag>
@@ -968,7 +968,7 @@
           >
             {{ previewingRow?.redFlushStatus === 'PENDING' ? '标记红冲' : '主动冲红' }}
           </el-button>
-          <el-button type="primary" plain :icon="CopyDocument" @click="handleCopyPreviewImage">复制图片</el-button>
+          <el-button type="primary" plain :icon="CopyDocument" :loading="copyingPreview" @click="handleCopyPreviewImage">复制图片</el-button>
         </div>
       </template>
     </el-dialog>
@@ -1050,7 +1050,7 @@
             </el-radio>
             <el-radio value="TECH">
               <span class="category-label tech-label"><el-icon><OfficeBuilding /></el-icon>科技公司</span>
-              <span class="category-desc" style="font-size:12px;color:#d97706;margin-left:4px">（普 1%~5% / 专 1%~13%）</span>
+              <span class="category-desc" style="font-size:12px;color:#d97706;margin-left:4px">（普 1%~5% / 专 1%、3%）</span>
             </el-radio>
           </el-radio-group>
         </el-form-item>
@@ -1517,7 +1517,7 @@
             </el-radio>
             <el-radio value="TECH">
               <span class="category-label tech-label"><el-icon><OfficeBuilding /></el-icon>科技公司</span>
-              <span class="category-desc" style="font-size:12px;color:#d97706;margin-left:4px">（普 1%~5% / 专 1%~13%）</span>
+              <span class="category-desc" style="font-size:12px;color:#d97706;margin-left:4px">（普 1%~5% / 专 1%、3%）</span>
             </el-radio>
           </el-radio-group>
         </el-form-item>
@@ -1651,7 +1651,8 @@ import CountUp from '@/components/bits/CountUp.vue'
 import SpotlightCard from '@/components/bits/SpotlightCard.vue'
 import { useUserStore } from '@/stores/user'
 import { saveBlobResponse } from '@/utils/download'
-import { copyImageToClipboard, copyTextToClipboard } from '@/utils/clipboard'
+import { copyTextToClipboard } from '@/utils/clipboard'
+import { copyInvoiceImage } from '@/utils/invoiceClipboard'
 import { generateIdempotencyKey } from '@/utils/idempotency'
 import { ApiRequestError } from '@/utils/request'
 
@@ -1679,6 +1680,7 @@ const userStore = useUserStore()
 const loading = ref(false)
 const uploadingId = ref<number | null>(null)
 const copyingId = ref<number | null>(null)
+const copyingPreview = ref(false)
 const copyingField = ref<string | null>(null)
 const pasteActiveId = ref<number | null>(null)
 const invoices = ref<Invoice[]>([])
@@ -2132,20 +2134,10 @@ const handleCopyImage = async (row: Invoice) => {
   if (copyingId.value !== null) return
   copyingId.value = row.id
   try {
-    const response = await invoiceApi.previewInvoice(row.id)
-    const blob = response.data
-
-    if (blob.type === 'application/pdf' || row.fileName?.toLowerCase().endsWith('.pdf')) {
-      ElMessage.warning('该发票为 PDF 格式，暂不支持直接复制图片，请使用下载功能')
-      return
-    }
-
-    await copyImageToClipboard(blob)
-    ElMessage.success('发票图片已复制到剪贴板')
-  } catch (error: any) {
-    console.error('复制发票图片失败', error)
-    const msg = error?.message || '复制图片失败，请稍后重试'
-    ElMessage.error(msg)
+    await copyInvoiceImage(async () => {
+      const response = await invoiceApi.previewInvoice(row.id)
+      return response.data
+    }, row.fileName)
   } finally {
     copyingId.value = null
   }
@@ -2167,14 +2159,16 @@ const handleCopyField = async (text: string, fieldId: string, fieldName: string)
 }
 
 const handleCopyPreviewImage = async () => {
-  if (!previewSrc.value) return
+  if (!previewSrc.value || copyingPreview.value) return
+  const src = previewSrc.value
+  copyingPreview.value = true
   try {
-    const res = await fetch(previewSrc.value)
-    const blob = await res.blob()
-    await copyImageToClipboard(blob)
-    ElMessage.success('发票图片已复制到剪贴板')
-  } catch (error: any) {
-    ElMessage.error(error?.message || '复制图片失败，请稍后重试')
+    await copyInvoiceImage(async () => {
+      const res = await fetch(src)
+      return await res.blob()
+    }, previewingRow.value?.fileName)
+  } finally {
+    copyingPreview.value = false
   }
 }
 

@@ -59,12 +59,14 @@ public class SealDocumentController {
     }
 
     /**
-     * 用户上传待盖章文件并填写文件金额，服务费 = max(10 元, 文件金额 × 1%)
+     * 用户上传待盖章文件，填写文件金额并选择盖章公司；
+     * 服务费 = max(盖章公司起步价, 文件金额 × 盖章公司费率)，见 {@link com.invoice.service.SealCompany}
      */
     @PostMapping("/upload")
     public ApiResponse<SealDocumentResponse> uploadSourceDocument(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "sealAmount", required = false) String sealAmount,
+            @RequestParam(value = "sealCompany", required = false) String sealCompany,
             @AuthenticationPrincipal JwtUserPrincipal principal,
             HttpServletRequest request) {
         enforceRateLimit(
@@ -74,7 +76,7 @@ public class SealDocumentController {
                 "doc-upload:ip:" + WebUtils.extractClientIp(request),
                 60, Duration.ofMinutes(1), 42901, "当前网络上传过于频繁，请稍后再试");
 
-        SealDocumentResponse response = sealDocumentService.uploadSourceDocument(principal.userId(), file, sealAmount);
+        SealDocumentResponse response = sealDocumentService.uploadSourceDocument(principal.userId(), file, sealAmount, sealCompany);
         return ApiResponse.success("文件上传成功，已扣除服务费 ¥" + response.getFeeAmount().toPlainString() + "，等待盖章处理", response);
     }
 
@@ -89,7 +91,7 @@ public class SealDocumentController {
     }
 
     /**
-     * 用户撤销盖章申请（自动退还 10 元）
+     * 用户撤销盖章申请（按该工单实际扣除的服务费原样退还）
      */
     @PostMapping("/{id}/cancel")
     public ApiResponse<SealDocumentResponse> cancelDocument(
@@ -97,7 +99,7 @@ public class SealDocumentController {
             @AuthenticationPrincipal JwtUserPrincipal principal) {
         boolean isAdmin = "ADMIN".equals(principal.role());
         SealDocumentResponse response = sealDocumentService.cancelDocument(id, principal.userId(), isAdmin);
-        return ApiResponse.success("申请已撤销，10 元服务费已退回您的盖章钱包", response);
+        return ApiResponse.success("申请已撤销，¥" + response.getFeeAmount().toPlainString() + " 服务费已退回您的盖章钱包", response);
     }
 
     /**
@@ -182,14 +184,15 @@ public class SealDocumentController {
     // =================================== 管理端接口 ===================================
 
     /**
-     * 管理员/开票员获取全部盖章文件
+     * 管理员/开票员获取全部盖章文件，可按状态、用户名、盖章公司（全称 / UNSPECIFIED / ALL）筛选
      */
     @GetMapping("/admin/all")
     public ApiResponse<List<SealDocumentResponse>> getAllDocuments(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String username,
+            @RequestParam(required = false) String sealCompany,
             @AuthenticationPrincipal JwtUserPrincipal principal) {
-        return ApiResponse.success(sealDocumentService.getAllDocuments(status, username));
+        return ApiResponse.success(sealDocumentService.getAllDocuments(status, username, sealCompany));
     }
 
     /**
@@ -215,7 +218,7 @@ public class SealDocumentController {
     }
 
     /**
-     * 管理员/开票员驳回盖章文件（自动退款 10 元）
+     * 管理员/开票员驳回盖章文件（按该工单实际扣除的服务费原样退还）
      */
     @PostMapping("/admin/{id}/reject")
     public ApiResponse<SealDocumentResponse> rejectDocument(
@@ -224,7 +227,7 @@ public class SealDocumentController {
             @AuthenticationPrincipal JwtUserPrincipal principal) {
         SealDocumentResponse response = sealDocumentService.rejectDocument(
                 id, principal.userId(), request.getRejectReason());
-        return ApiResponse.success("已驳回申请，10 元服务费已退回用户盖章钱包", response);
+        return ApiResponse.success("已驳回申请，¥" + response.getFeeAmount().toPlainString() + " 服务费已退回用户盖章钱包", response);
     }
 
     /**

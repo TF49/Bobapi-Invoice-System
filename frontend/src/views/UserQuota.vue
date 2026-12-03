@@ -63,7 +63,7 @@
                 <CountUp :value="quota.sealBalance || 0" :decimals="2" prefix="¥" />
               </strong>
             </div>
-            <p class="stat-note">按起步价约可盖章 {{ quota.sealAvailableCount || 0 }} 次（起步 ¥10，¥1,000 以上按 1%）</p>
+            <p class="stat-note">按最低起步价 ¥10 约可盖章 {{ quota.sealAvailableCount || 0 }} 次（文化传播公司起步 ¥10 / 1%，科技公司起步 ¥20 / 2%）</p>
           </div>
           <el-button
             type="primary"
@@ -606,7 +606,7 @@
                 <div class="api-sub-tip">
                   <div class="api-sub-tip-title">📎 选填字段与防重说明：</div>
                   <div class="api-sub-tip-desc">
-                    <code class="inline-code">specification</code>（规格型号，≤100 字符）与 <code class="inline-code">unit</code>（单位，如 项/次/套，≤20 字符）均为选填，留空视为未填写；<code class="inline-code">taxRate</code>（税率 / 是否免税）可选 <code class="inline-code">EXEMPT</code>（免税）或 <code class="inline-code">1%</code>~<code class="inline-code">13%</code> 整数税率，按出票主体 + 票种限制：普通公司（<code class="inline-code">DEFAULT</code>）普票免税/6%~13%、专票 6%~13%，科技公司（<code class="inline-code">TECH</code>）普票免税/1%~5%、专票 1%~13%；<strong>专票必须传税率，不支持免税</strong>，普票不传默认免税；提交后 OpenAPI 不支持修改，填错请在待开票状态下取消后重新提交。
+                    <code class="inline-code">specification</code>（规格型号，≤100 字符）与 <code class="inline-code">unit</code>（单位，如 项/次/套，≤20 字符）均为选填，留空视为未填写；<code class="inline-code">taxRate</code>（税率 / 是否免税）可选 <code class="inline-code">EXEMPT</code>（免税）或 <code class="inline-code">1%</code>~<code class="inline-code">13%</code> 整数税率，按出票主体 + 票种限制：普通公司（<code class="inline-code">DEFAULT</code>）普票免税/6%~13%、专票 6%~13%，科技公司（<code class="inline-code">TECH</code>）普票免税/1%~5%、专票仅 1%、3%；<strong>专票必须传税率，不支持免税</strong>，普票不传默认免税；提交后 OpenAPI 不支持修改，填错请在待开票状态下取消后重新提交。
                     建议同时传 <code class="inline-code">outTradeNo</code> 与 <code class="inline-code">Idempotency-Key</code>（16–64 位）：超时重试时沿用原值不会重复扣额度；若内容（含规格型号、单位、税率）与首次不一致将返回 <code class="inline-code">40902</code>。
                     两者都不传时每次请求都会新建申请，重试会重复扣额度。
                   </div>
@@ -786,11 +786,11 @@
               <div class="api-doc-item">
                 <div class="api-item-header">
                   <span class="http-badge post">POST</span>
-                  <span class="api-item-title">5. 上传待盖章文件 (按文件金额扣服务费，起步 ¥10)</span>
+                  <span class="api-item-title">5. 上传待盖章文件 (按盖章公司与文件金额扣服务费)</span>
                   <span class="api-item-path">/open/v1/documents</span>
                 </div>
                 <p class="api-item-desc">
-                  以 <code class="inline-code">multipart/form-data</code> 上传，文件字段名为 <code class="inline-code">file</code>，并<strong>必须</strong>传表单字段 <code class="inline-code">sealAmount</code>（文件金额，元，大于 0，最多 2 位小数；不传返回 <code class="inline-code">40003</code>）。上传成功即从盖章钱包扣除服务费 = max(¥10, 文件金额 × 1%)：不足 ¥1,000 统一 ¥10，¥1,000 及以上按 1%。请求头<strong>必须</strong>携带 <code class="inline-code">Idempotency-Key</code>（16–64 位字母、数字或 <code class="inline-code">. _ : -</code>），每份新文件使用一个新值。
+                  以 <code class="inline-code">multipart/form-data</code> 上传，文件字段名为 <code class="inline-code">file</code>，并<strong>必须</strong>传表单字段 <code class="inline-code">sealAmount</code>（文件金额，元，大于 0，最多 2 位小数；不传返回 <code class="inline-code">40003</code>）和 <code class="inline-code">sealCompany</code>（盖章公司全称，取值 <code class="inline-code">成都毗朵文化传播有限公司</code> / <code class="inline-code">成都宇联山海科技有限公司</code>；不传或不在范围内返回 <code class="inline-code">40011</code>）。上传成功即从盖章钱包扣除服务费 = max(起步价, 文件金额 × 费率)：文化传播公司不足 ¥1,000 收 ¥10、¥1,000 及以上按 1%；科技公司不足 ¥1,000 收 ¥20、¥1,000 及以上按 2%。请求头<strong>必须</strong>携带 <code class="inline-code">Idempotency-Key</code>（16–64 位字母、数字或 <code class="inline-code">. _ : -</code>），每份新文件使用一个新值。
                 </p>
                 <div class="api-quota-rules-card">
                   <div class="rules-header">
@@ -798,8 +798,8 @@
                     <strong class="rules-title">网络超时重试时请沿用同一个 Idempotency-Key</strong>
                   </div>
                   <ul class="api-rule-list">
-                    <li>同一 Key 再次上传<strong>文件名和内容完全相同</strong>的文件（按 SHA-256 比对）：返回首次上传的记录，<strong>不会重复扣费</strong>。</li>
-                    <li>同一 Key 上传不同文件，<strong>包括文件名相同但内容已修改</strong>：返回 <code class="inline-code">40903</code>，请为新文件换一个 Key。</li>
+                    <li>同一 Key 再次上传<strong>文件名、内容（按 SHA-256 比对）、sealAmount 和 sealCompany 完全相同</strong>的请求：返回首次上传的记录，<strong>不会重复扣费</strong>。</li>
+                    <li>同一 Key 上传不同文件、不同 sealAmount 或不同 sealCompany，<strong>包括文件名相同但内容已修改</strong>：返回 <code class="inline-code">40903</code>，请为新申请换一个 Key。</li>
                     <li>同一 Key 的两个请求同时到达：后到的返回 <code class="inline-code">40904</code>，稍后通过列表接口查询结果即可。</li>
                     <li>OpenAPI 不提供盖章额度查询；额度不足时返回 <code class="inline-code">40002</code>「盖章额度不足，请先充值」。</li>
                   </ul>
@@ -1347,7 +1347,8 @@ const snippetSealUploadReq = computed(() => `curl -X POST "${currentBaseUrl.valu
   -H "X-API-KEY: ${exampleApiKey.value}" \\
   -H "Idempotency-Key: seal-ORDER_20260828001" \\
   -F "file=@./contract.pdf" \\
-  -F "sealAmount=5000.00"`)
+  -F "sealAmount=5000.00" \\
+  -F "sealCompany=成都毗朵文化传播有限公司"`)
 
 const snippetSealUploadResp = computed(() => `{
   "code": 200,
@@ -1357,6 +1358,7 @@ const snippetSealUploadResp = computed(() => `{
     "sourceFileName": "contract.pdf",
     "sourceFileSize": 102400,
     "sourceFileExt": "pdf",
+    "sealCompany": "成都毗朵文化传播有限公司",
     "sealAmount": 5000.00,
     "feeAmount": 50.00,
     "status": "PENDING",

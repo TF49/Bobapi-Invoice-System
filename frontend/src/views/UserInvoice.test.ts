@@ -8,6 +8,7 @@ import UserInvoice from './UserInvoice.vue'
 import { invoiceApi, type Invoice } from '@/api/invoice'
 import { quotaApi } from '@/api/quota'
 import { useUserStore } from '@/stores/user'
+import { ApiRequestError } from '@/utils/request'
 
 vi.mock('@/api/invoice', () => ({
   invoiceApi: {
@@ -1216,10 +1217,10 @@ describe('UserInvoice', () => {
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('本次需扣除 ¥40.00（开票金额 × 扣除费率 4%）'))
   })
 
-  it('rejects tech company vat special invoice when balance is insufficient (13% + 5%)', async () => {
+  it('rejects tech company vat special invoice when balance is insufficient (3% + 5%)', async () => {
     mockedQuotaApi.getMyQuota.mockResolvedValue({
       userId: 1,
-      balance: 100,
+      balance: 50,
       totalRecharged: 5000,
       totalDeducted: 1700
     })
@@ -1241,7 +1242,7 @@ describe('UserInvoice', () => {
     const vatSpecialRadio = radios.find(r => r.text().includes('专票'))
     await vatSpecialRadio!.trigger('click')
     await flushPromises()
-    await selectTaxRate(page, '13%')
+    await selectTaxRate(page, '3%')
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -1249,7 +1250,7 @@ describe('UserInvoice', () => {
     await flushPromises()
 
     expect(mockedApi.createInvoice).not.toHaveBeenCalled()
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('本次需扣除 ¥180.00（开票金额 × 扣除费率 18%）'))
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('本次需扣除 ¥80.00（开票金额 × 扣除费率 8%）'))
   })
 
   it('shows tax-rate options with deduct rate and the deduction formula below the select', async () => {
@@ -1279,5 +1280,94 @@ describe('UserInvoice', () => {
       '免税（扣 3%）', '6%（扣 9%）', '7%（扣 10%）', '8%（扣 11%）', '9%（扣 12%）',
       '10%（扣 13%）', '11%（扣 14%）', '12%（扣 15%）', '13%（扣 16%）'
     ])
+  })
+
+  it('starts clipboard write synchronously before previewInvoice resolves when copying completed invoice', async () => {
+    let resolvePreview!: (value: { data: Blob }) => void
+    mockedApi.getMyInvoices.mockResolvedValue([completedInvoice])
+    mockedApi.previewInvoice.mockImplementation(
+      () => new Promise((resolve) => {
+        resolvePreview = resolve
+      }) as never
+    )
+
+    class MockClipboardItem {
+      types: string[]
+      constructor(public items: Record<string, Blob | Promise<Blob>>) {
+        this.types = Object.keys(items)
+      }
+    }
+    const mockWrite = vi.fn().mockImplementation(async (items: MockClipboardItem[]) => {
+      await items[0].items['image/png']
+    })
+
+    vi.stubGlobal('ClipboardItem', MockClipboardItem)
+    vi.stubGlobal('navigator', {
+      clipboard: { write: mockWrite }
+    })
+
+    const page = await mountPage()
+    const copyBtn = page.findAll('button').find(b => b.text().trim() === '复制')
+    expect(copyBtn).toBeDefined()
+
+    await copyBtn!.trigger('click')
+    expect(mockWrite).toHaveBeenCalledTimes(1)
+
+    resolvePreview({ data: new Blob(['png-bytes'], { type: 'image/png' }) })
+    await flushPromises()
+
+    expect(ElMessage.success).toHaveBeenCalledWith('发票图片已复制到剪贴板')
+  })
+
+  it('warns before writing clipboard when invoice file is pdf', async () => {
+    const warningSpy = vi.spyOn(ElMessage, 'warning').mockImplementation(() => undefined as never)
+    const mockWrite = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('ClipboardItem', class { constructor(public items: any) {} })
+    vi.stubGlobal('navigator', {
+      clipboard: { write: mockWrite }
+    })
+
+    mockedApi.getMyInvoices.mockResolvedValue([
+      { ...completedInvoice, id: 701, fileName: 'invoice.pdf' }
+    ])
+
+    const page = await mountPage()
+    const copyBtn = page.findAll('button').find(b => b.text().trim() === '复制')
+    expect(copyBtn).toBeDefined()
+
+    await copyBtn!.trigger('click')
+    await flushPromises()
+
+    expect(mockedApi.previewInvoice).not.toHaveBeenCalled()
+    expect(mockWrite).not.toHaveBeenCalled()
+    expect(warningSpy).toHaveBeenCalledWith('该发票为 PDF 格式，暂不支持直接复制图片，请使用下载功能')
+  })
+
+  it('does not show duplicate error toast when previewInvoice rejects with ApiRequestError', async () => {
+    const errorSpy = vi.spyOn(ElMessage, 'error').mockImplementation(() => undefined as never)
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    class MockClipboardItem {
+      constructor(public items: Record<string, Blob | Promise<Blob>>) {}
+    }
+    const mockWrite = vi.fn().mockImplementation(async (items: MockClipboardItem[]) => {
+      await items[0].items['image/png']
+    })
+
+    vi.stubGlobal('ClipboardItem', MockClipboardItem)
+    vi.stubGlobal('navigator', {
+      clipboard: { write: mockWrite }
+    })
+
+    mockedApi.getMyInvoices.mockResolvedValue([completedInvoice])
+    mockedApi.previewInvoice.mockRejectedValue(new ApiRequestError('发票文件不存在', 404))
+
+    const page = await mountPage()
+    const copyBtn = page.findAll('button').find(b => b.text().trim() === '复制')
+    await copyBtn!.trigger('click')
+    await flushPromises()
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    consoleSpy.mockRestore()
   })
 })

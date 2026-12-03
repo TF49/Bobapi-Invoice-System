@@ -38,9 +38,9 @@
         <span class="seller-section-label">出票主体：</span>
         <el-radio-group v-model="batchSellerCompany" size="default">
           <el-radio-button value="DEFAULT">普通公司（税率 6%~13%）</el-radio-button>
-          <el-radio-button value="TECH">科技公司（普 1%~5% / 专 1%~13%）</el-radio-button>
+          <el-radio-button value="TECH">科技公司（普 1%~5% / 专 1%、3%）</el-radio-button>
         </el-radio-group>
-        <span class="seller-section-tip">普通公司：普票免税/6%~13%，专票 6%~13%；科技公司：普票免税/1%~5%，专票 1%~13%；专票必须填写税率。扣除金额 = 开票金额 × 扣除费率，扣除费率 = 税率（免税按 0%）+ 加点（普通普票 3%、普通专票 4%、科技普票 4%、科技专票 5%）</span>
+        <span class="seller-section-tip">普通公司：普票免税/6%~13%，专票 6%~13%；科技公司：普票免税/1%~5%，专票 1%、3%；专票必须填写税率。扣除金额 = 开票金额 × 扣除费率，扣除费率 = 税率（免税按 0%）+ 加点（普通普票 3%、普通专票 4%、科技普票 4%、科技专票 5%）</span>
       </div>
 
       <!-- 状态提示 -->

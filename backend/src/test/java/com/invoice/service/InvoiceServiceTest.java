@@ -1288,7 +1288,7 @@ class InvoiceServiceTest {
         assertThat(InvoiceService.allowedTaxRates("TECH", "NORMAL"))
                 .containsExactly("EXEMPT", "1%", "2%", "3%", "4%", "5%");
         assertThat(InvoiceService.allowedTaxRates("TECH", "VAT_SPECIAL"))
-                .containsExactly("1%", "2%", "3%", "4%", "5%", "6%", "7%", "8%", "9%", "10%", "11%", "12%", "13%");
+                .containsExactly("1%", "3%");
     }
 
     @Test
@@ -1297,7 +1297,9 @@ class InvoiceServiceTest {
         assertThat(service.validateTaxRate("5%", "DEFAULT", "VAT_SPECIAL")).isEqualTo("普通公司专票仅支持 6%~13%");
         assertThat(service.validateTaxRate("6%", "TECH", "NORMAL")).isEqualTo("科技公司普票仅支持免税、1%~5%");
         assertThat(service.validateTaxRate("EXEMPT", "TECH", "VAT_SPECIAL")).isEqualTo("专票必须选择税率，不支持免税");
-        assertThat(service.validateTaxRate("13%", "TECH", "VAT_SPECIAL")).isNull();
+        assertThat(service.validateTaxRate("13%", "TECH", "VAT_SPECIAL")).isEqualTo("科技公司专票仅支持 1%、3%");
+        assertThat(service.validateTaxRate("2%", "TECH", "VAT_SPECIAL")).isEqualTo("科技公司专票仅支持 1%、3%");
+        assertThat(service.validateTaxRate("3%", "TECH", "VAT_SPECIAL")).isNull();
         assertThat(service.validateTaxRate("EXEMPT", "DEFAULT", "NORMAL")).isNull();
     }
 
@@ -1373,7 +1375,7 @@ class InvoiceServiceTest {
     }
 
     @Test
-    void techSellerCompanySpecialInvoiceAcceptsThirteenPercent() {
+    void techSellerCompanySpecialInvoiceAcceptsThreePercent() {
         when(invoiceMapper.selectOne(any())).thenReturn(null);
         doAnswer(invocation -> {
             Invoice inv = invocation.getArgument(0);
@@ -1382,12 +1384,25 @@ class InvoiceServiceTest {
         }).when(invoiceMapper).insert(any(Invoice.class));
 
         InvoiceResponse response = service.createInvoice(
+                8L, "key-tech-special-3", "测试公司", "91110000MA00000001",
+                new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "TECH", null,
+                null, null, "3%"
+        );
+
+        assertThat(response.taxRate()).isEqualTo("3%");
+    }
+
+    @Test
+    void techSellerCompanySpecialInvoiceRejectsRatesOtherThanOneAndThreePercent() {
+        assertThatThrownBy(() -> service.createInvoice(
                 8L, "key-tech-special-13", "测试公司", "91110000MA00000001",
                 new BigDecimal("100.00"), "技术服务费", "VAT_SPECIAL", "TECH", null,
                 null, null, "13%"
-        );
-
-        assertThat(response.taxRate()).isEqualTo("13%");
+        )).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getCode()).isEqualTo(40003);
+            assertThat(ex.getMessage()).isEqualTo("科技公司专票仅支持 1%、3%");
+        });
+        verify(invoiceMapper, never()).insert(any(Invoice.class));
     }
 
     @Test
@@ -1861,7 +1876,7 @@ class InvoiceServiceTest {
         assertThat(service.calculateFeeRate("NORMAL", "TECH", "EXEMPT")).isEqualByComparingTo("0.04");
         assertThat(service.calculateFeeRate("NORMAL", "TECH", "5%")).isEqualByComparingTo("0.09");
         assertThat(service.calculateFeeRate("VAT_SPECIAL", "TECH", "1%")).isEqualByComparingTo("0.06");
-        assertThat(service.calculateFeeRate("VAT_SPECIAL", "TECH", "13%")).isEqualByComparingTo("0.18");
+        assertThat(service.calculateFeeRate("VAT_SPECIAL", "TECH", "3%")).isEqualByComparingTo("0.08");
         assertThat(service.calculateDeductAmount(new BigDecimal("100.00"), "VAT_SPECIAL", "TECH", "1%"))
                 .isEqualByComparingTo("6.00");
         // 极小金额四舍五入为 0 时按最低 ¥0.01 扣除

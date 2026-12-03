@@ -37,34 +37,153 @@ export async function copyTextToClipboard(text: string): Promise<void> {
   throw new Error('当前浏览器环境不支持复制到剪贴板')
 }
 
+export type ImageBlobSource = Blob | Promise<Blob> | (() => Promise<Blob>)
+
+const DOCUMENT_NOT_FOCUSED_MSG = '写入剪贴板失败：当前页面未获得焦点，请点击页面后重试'
+const PERMISSION_DENIED_MSG = '写入剪贴板失败：浏览器拒绝了剪贴板权限，请允许剪贴板访问后重试'
+
+function tryRestoreDocumentFocus(): void {
+  if (typeof document !== 'undefined' && typeof document.hasFocus === 'function' && !document.hasFocus()) {
+    if (typeof window !== 'undefined' && typeof window.focus === 'function') {
+      try {
+        window.focus()
+      } catch {
+        // 忽略部分环境下的聚焦异常
+      }
+    }
+  }
+}
+
+function isDocumentNotFocusedError(err: unknown): boolean {
+  const message = String((err as { message?: unknown })?.message || '')
+  return /document is not focused|not focused/i.test(message)
+}
+
+function isPermissionDeniedError(err: unknown): boolean {
+  return (err as { name?: unknown })?.name === 'NotAllowedError' && !isDocumentNotFocusedError(err)
+}
+
+function toClipboardWriteError(err: any): Error {
+  if (isDocumentNotFocusedError(err)) {
+    return new Error(DOCUMENT_NOT_FOCUSED_MSG)
+  }
+  if (isPermissionDeniedError(err)) {
+    return new Error(PERMISSION_DENIED_MSG)
+  }
+  return new Error(err?.message || '写入剪贴板失败，请检查浏览器权限')
+}
+
+async function toPngBlob(blob: Blob): Promise<Blob> {
+  if (blob.type === 'image/png') {
+    return blob
+  }
+  try {
+    return await convertBlobToPng(blob)
+  } catch {
+    // 如果转换失败（例如非图片），保留原始 blob 尝试写入或抛出异常
+    return blob
+  }
+}
+
 /**
- * 将图片 Blob 复制到系统剪贴板
+ * 将图片 Blob（或异步加载回调）复制到系统剪贴板
  */
-export async function copyImageToClipboard(blob: Blob): Promise<void> {
-  if (typeof navigator === 'undefined' || !navigator.clipboard || typeof ClipboardItem === 'undefined') {
+export async function copyImageToClipboard(source: ImageBlobSource): Promise<void> {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.clipboard?.write !== 'function' ||
+    typeof ClipboardItem === 'undefined'
+  ) {
     throw new Error('当前浏览器环境不支持复制图片到剪贴板')
   }
 
-  let pngBlob: Blob = blob
+  // 同步 PNG Blob 直接写入；异步加载或需转码的图片同步传入 Promise，保留点击时的焦点与激活态
+  if (source instanceof Blob && source.type === 'image/png') {
+    await executeWriteWithFocusRetry(() =>
+      navigator.clipboard.write([
+        new ClipboardItem({
+          'image/png': source
+        })
+      ])
+    )
+    return
+  }
 
-  // 如果不是 image/png 格式，在浏览器环境中转换成 PNG Blob 保证 ClipboardItem 兼容性
-  if (blob.type !== 'image/png') {
+  let hasSourceError = false
+  let sourceError: unknown = null
+
+  const resolveRawBlob = (): Promise<Blob> => {
+    if (source instanceof Blob) {
+      return Promise.resolve(source)
+    }
     try {
-      pngBlob = await convertBlobToPng(blob)
-    } catch {
-      // 如果转换失败（例如非图片），保留原始 blob 尝试写入或抛出异常
-      pngBlob = blob
+      return Promise.resolve(typeof source === 'function' ? source() : source)
+    } catch (err) {
+      return Promise.reject(err)
     }
   }
 
-  try {
+  const rawBlobPromise = resolveRawBlob().catch((err) => {
+    hasSourceError = true
+    sourceError = err
+    throw err
+  })
+
+  const pngBlobPromise = rawBlobPromise.then(toPngBlob)
+  // 防止 clipboard.write 提前失败时触发未捕获的 Promise rejection
+  pngBlobPromise.catch(() => {})
+
+  const writePromiseClipboardItem = async (data: Blob | Promise<Blob>): Promise<void> => {
     await navigator.clipboard.write([
       new ClipboardItem({
-        'image/png': pngBlob
+        'image/png': data
       })
     ])
+    await pngBlobPromise
+  }
+
+  try {
+    await executeWriteWithFocusRetry(() => writePromiseClipboardItem(pngBlobPromise))
   } catch (err: any) {
-    throw new Error(err?.message || '写入剪贴板失败，请检查浏览器权限')
+    if (hasSourceError) {
+      throw sourceError
+    }
+
+    // 若浏览器不支持在 ClipboardItem 中传入 Promise，降级为等待图片就绪后再写入
+    if (err instanceof TypeError) {
+      const resolvedPng = await pngBlobPromise
+      await executeWriteWithFocusRetry(() => writePromiseClipboardItem(resolvedPng))
+      return
+    }
+
+    throw err
+  }
+}
+
+async function executeWriteWithFocusRetry(writeFn: () => Promise<void>): Promise<void> {
+  const attempt = async () => {
+    tryRestoreDocumentFocus()
+    await writeFn()
+  }
+
+  try {
+    await attempt()
+  } catch (err: any) {
+    if (isDocumentNotFocusedError(err)) {
+      try {
+        await attempt()
+        return
+      } catch (retryErr: any) {
+        if (retryErr instanceof TypeError) {
+          throw retryErr
+        }
+        throw toClipboardWriteError(retryErr)
+      }
+    }
+    if (err instanceof TypeError) {
+      throw err
+    }
+    throw toClipboardWriteError(err)
   }
 }
 

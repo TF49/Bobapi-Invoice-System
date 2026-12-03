@@ -635,7 +635,7 @@ public class InvoiceService {
     /**
      * 出票主体 + 发票票种下的可选税率：
      * 普通公司普票：免税、6%~13%；普通公司专票：6%~13%；
-     * 科技公司普票：免税、1%~5%；科技公司专票：1%~13%
+     * 科技公司普票：免税、1%~5%；科技公司专票：1%、3%
      */
     public static List<String> allowedTaxRates(String sellerCompany, String invoiceCategory) {
         boolean tech = "TECH".equals(sellerCompany);
@@ -644,7 +644,7 @@ public class InvoiceService {
         if (!vatSpecial) {
             rates.add(DEFAULT_TAX_RATE);
         }
-        rates.addAll(tech ? (vatSpecial ? percentRange(1, 13) : percentRange(1, 5)) : percentRange(6, 13));
+        rates.addAll(tech ? (vatSpecial ? List.of("1%", "3%") : percentRange(1, 5)) : percentRange(6, 13));
         return rates;
     }
 
@@ -706,9 +706,20 @@ public class InvoiceService {
             List<String> percents = allowed.stream().filter(rate -> !DEFAULT_TAX_RATE.equals(rate)).toList();
             return ("TECH".equals(sellerCompany) ? "科技公司" : "普通公司") + (vatSpecial ? "专票" : "普票")
                     + "仅支持" + (vatSpecial ? " " : "免税、")
-                    + percents.get(0) + "~" + percents.get(percents.size() - 1);
+                    + formatRateList(percents);
         }
         return null;
+    }
+
+    /**
+     * 税率列表描述：连续区间写作「6%~13%」，不连续时逐个列出「1%、3%」
+     */
+    private static String formatRateList(List<String> rates) {
+        boolean contiguous = rates.size() > 2;
+        for (int i = 1; contiguous && i < rates.size(); i++) {
+            contiguous = taxRatePercent(rates.get(i)) == taxRatePercent(rates.get(i - 1)) + 1;
+        }
+        return contiguous ? rates.get(0) + "~" + rates.get(rates.size() - 1) : String.join("、", rates);
     }
 
     private void validateTaxRateOrThrow(String taxRate, String sellerCompany, String invoiceCategory) {

@@ -206,12 +206,12 @@
         <!-- 极简计费与规则横条 -->
         <div class="mini-rule-bar">
           <div class="rule-calc">
-            <span class="rule-label">服务费 <strong>起步 ¥10.00</strong></span>
+            <span class="rule-label">服务费 <strong>按盖章公司计</strong></span>
             <span class="calc-arrow">➔</span>
-            <span class="rule-formula">服务费 = max(¥10, 文件金额 × 1%)</span>
+            <span class="rule-formula">文化传播公司 max(¥10, 金额 × 1%) · 科技公司 max(¥20, 金额 × 2%)</span>
           </div>
           <div class="rule-demo">
-            <span>示例：文件金额 ¥800 扣 ¥10；¥5,000 扣 <strong>¥50</strong> · 撤销或驳回全额自动退款</span>
+            <span>示例：文件金额 ¥800 扣 ¥10 / ¥20；¥5,000 扣 <strong>¥50 / ¥100</strong> · 撤销或驳回全额自动退款</span>
           </div>
         </div>
 
@@ -245,7 +245,7 @@
         <!-- 凭证精简提示 -->
         <div class="micro-note-box">
           <el-icon><InfoFilled /></el-icon>
-          <span>费用保障：每次上传前按文件金额从独立盖章钱包扣除服务费（起步 ¥10）；若您主动撤销或被发票方驳回，款项<strong>全额原路秒级退还</strong>。</span>
+          <span>费用保障：每次上传前按所选盖章公司与文件金额从独立盖章钱包扣除服务费（文化传播公司起步 ¥10，科技公司起步 ¥20）；若您主动撤销或被发票方驳回，款项<strong>全额原路秒级退还</strong>。</span>
         </div>
       </section>
 
@@ -269,7 +269,7 @@
               <strong>证明文件盖章如何收费？发票余额和盖章钱包通用吗？</strong>
             </div>
             <div class="faq-a">
-              按文件金额分档收费：文件金额不足 ¥1,000 统一收取 <strong>¥10.00</strong>，¥1,000 及以上按文件金额的 <strong>1%</strong> 收取（如 ¥5,000 收 ¥50）。盖章费用与发票余额相互独立，采用专用盖章钱包。充值时转账金额 <strong>1:1 入账</strong>，不收取额外手续费。
+              按所选盖章公司与文件金额分档收费：选择<strong>成都毗朵文化传播有限公司</strong>，文件金额不足 ¥1,000 收取 <strong>¥10.00</strong>，¥1,000 及以上按 <strong>1%</strong> 收取（如 ¥5,000 收 ¥50）；选择<strong>成都宇联山海科技有限公司</strong>，不足 ¥1,000 收取 <strong>¥20.00</strong>，¥1,000 及以上按 <strong>2%</strong> 收取（如 ¥5,000 收 ¥100）。盖章费用与发票余额相互独立，采用专用盖章钱包。充值时转账金额 <strong>1:1 入账</strong>，不收取额外手续费。
             </div>
           </div>
 

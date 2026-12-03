@@ -4,7 +4,7 @@
  * - 普通公司（DEFAULT）普票：免税、6%~13%
  * - 普通公司（DEFAULT）专票：6%~13%
  * - 科技公司（TECH）普票：免税、1%~5%
- * - 科技公司（TECH）专票：1%~13%
+ * - 科技公司（TECH）专票：1%、3%
  * 专票不支持免税，必须选择税率。
  */
 export type TaxRate = string
@@ -35,9 +35,16 @@ const isVatSpecial = (invoiceCategory?: string | null) => invoiceCategory === 'V
 /** 当前主体 + 票种下的可选税率 */
 export function getAllowedTaxRates(sellerCompany?: string | null, invoiceCategory?: string | null): TaxRate[] {
   const rates = isTech(sellerCompany)
-    ? (isVatSpecial(invoiceCategory) ? percentRange(1, 13) : percentRange(1, 5))
+    ? (isVatSpecial(invoiceCategory) ? ['1%', '3%'] : percentRange(1, 5))
     : percentRange(6, 13)
   return isVatSpecial(invoiceCategory) ? rates : [DEFAULT_TAX_RATE, ...rates]
+}
+
+/** 税率列表描述：连续区间写作「6%~13%」，不连续时逐个列出「1%、3%」 */
+function formatRateList(rates: TaxRate[]): string {
+  const percents = rates.map(rate => Number(rate.replace('%', '')))
+  const contiguous = percents.length > 2 && percents.every((p, i) => i === 0 || p === percents[i - 1] + 1)
+  return contiguous ? `${rates[0]}~${rates[rates.length - 1]}` : rates.join('、')
 }
 
 export function getTaxRateOptions(sellerCompany?: string | null, invoiceCategory?: string | null): ReadonlyArray<TaxRateOption> {
@@ -48,8 +55,7 @@ export function getTaxRateOptions(sellerCompany?: string | null, invoiceCategory
 export function describeAllowedTaxRates(sellerCompany?: string | null, invoiceCategory?: string | null): string {
   const seller = isTech(sellerCompany) ? '科技公司' : '普通公司'
   const category = isVatSpecial(invoiceCategory) ? '专票' : '普票'
-  const rates = getAllowedTaxRates(sellerCompany, invoiceCategory).filter(rate => rate !== DEFAULT_TAX_RATE)
-  const range = `${rates[0]}~${rates[rates.length - 1]}`
+  const range = formatRateList(getAllowedTaxRates(sellerCompany, invoiceCategory).filter(rate => rate !== DEFAULT_TAX_RATE))
   return `${seller}${category}仅支持${isVatSpecial(invoiceCategory) ? ' ' : '免税、'}${range}`
 }
 
@@ -163,11 +169,10 @@ export function getTaxRateOptionsWithFee(
   }))
 }
 
-/** 可选税率范围的简短描述，例如「免税、6%~13%」「6%~13%」 */
+/** 可选税率范围的简短描述，例如「免税、6%~13%」「6%~13%」「1%、3%」 */
 export function describeTaxRateRange(sellerCompany?: string | null, invoiceCategory?: string | null): string {
   const rates = getAllowedTaxRates(sellerCompany, invoiceCategory)
-  const percents = rates.filter(rate => rate !== DEFAULT_TAX_RATE)
-  const range = `${percents[0]}~${percents[percents.length - 1]}`
+  const range = formatRateList(rates.filter(rate => rate !== DEFAULT_TAX_RATE))
   return rates.includes(DEFAULT_TAX_RATE) ? `免税、${range}` : range
 }
 

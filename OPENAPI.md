@@ -110,7 +110,7 @@ $$\text{扣除金额} = \text{开票金额} \times \text{扣除费率}，\quad \
 | **普通公司** (`DEFAULT`, 默认) | **普通发票** (`NORMAL`, 默认) | 免税、6%~13% | +3% | 免税 3%；6%~13% → 9%~16% | 免税扣 **30.00**；6% 扣 **90.00** |
 | **普通公司** (`DEFAULT`, 默认) | **增值税专用发票** (`VAT_SPECIAL`) | 6%~13%（必填） | +4% | 10%~17% | 6% 扣 **100.00** |
 | **科技公司** (`TECH`) | **普通发票** (`NORMAL`, 默认) | 免税、1%~5% | +4% | 免税 4%；1%~5% → 5%~9% | 免税扣 **40.00** |
-| **科技公司** (`TECH`) | **增值税专用发票** (`VAT_SPECIAL`) | 1%~13%（必填） | +5% | 6%~18% | 1% 扣 **60.00** |
+| **科技公司** (`TECH`) | **增值税专用发票** (`VAT_SPECIAL`) | 1%、3%（必填） | +5% | 1% → 6%；3% → 8% | 1% 扣 **60.00**；3% 扣 **80.00** |
 
 #### 3. 扣费与退还时机
 - **扣费**：开票申请创建成功时，数据库行锁校验余额并**实时原子扣除**。若余额不足，事务完整回滚并返回 `40002`，不产生脏数据。
@@ -119,9 +119,12 @@ $$\text{扣除金额} = \text{开票金额} \times \text{扣除费率}，\quad \
 ### 2.2 盖章独立服务费机制
 
 - 盖章业务使用**独立的盖章额度账户**，与发票余额物理隔离。
-- 上传待盖章文件时必须填写文件金额 `sealAmount`，按金额分档扣除服务费：**服务费 = max(¥10, 文件金额 × 1%)**，不设上限。
-  - 文件金额不足 ¥1,000（含不足 ¥10）：统一 **¥10.00**；
-  - 文件金额 ¥1,000 及以上：文件金额 × **1%**（如 ¥5,000 扣 ¥50.00，¥1,234.56 扣 ¥12.35，四舍五入到分）。
+- 上传待盖章文件时必须选择盖章公司 `sealCompany` 并填写文件金额 `sealAmount`，按所选公司的标准分档扣除服务费：**服务费 = max(起步价, 文件金额 × 费率)**，四舍五入到分，不设上限。
+
+  | 盖章公司（`sealCompany` 取值） | 文件金额不足 ¥1,000 | 文件金额 ¥1,000 及以上 | 示例 |
+  | :--- | :--- | :--- | :--- |
+  | `成都毗朵文化传播有限公司` | **¥10.00** | 文件金额 × **1%** | ¥5,000 扣 ¥50.00，¥1,234.56 扣 ¥12.35 |
+  | `成都宇联山海科技有限公司` | **¥20.00** | 文件金额 × **2%** | ¥800 扣 ¥20.00，¥5,000 扣 ¥100.00 |
 - 仅当盖章申请处于 `PENDING` 状态时撤销，系统会按该工单实际扣除的服务费（`feeAmount`）原样退还。
 - 为保护商户隐私，OpenAPI 不暴露盖章额度余额查询，若上传时盖章额度不足，仅返回 `40002 盖章额度不足，请先充值`。
 
@@ -239,6 +242,7 @@ stateDiagram-v2
 | `400 Bad Request` | `40001` | 参数校验不通过（缺失必填参数、参数格式或长度超出限制） | 检查并修正入参字段 |
 | `400 Bad Request` | `40002` | 余额不足（发票余额不足以支付扣除金额，或盖章额度不足） | 前往平台充值 |
 | `400 Bad Request` | `40003` | 业务字段规则非法（如开票类型不在允许白名单内、开票金额超过10位整数） | 检查发票票种、开票类型枚举 |
+| `400 Bad Request` | `40011` | 盖章公司 `sealCompany` 未传或不在可选范围内 | 传入文档列出的盖章公司全称 |
 | `400 Bad Request` | `40007` | 上传了危险扩展名文件（包含 `.exe`, `.bat`, `.sh`, `.php` 等脚本或可执行文件） | 更换为合规的办公或图片文件 |
 | `401 Unauthorized`| `40100` | 未提供身份凭证 | 检查请求是否带上认证信息 |
 | `401 Unauthorized`| `40101` | 缺少 `X-API-KEY` 请求头，或 API Key 不存在/已被禁用 | 检查 Header 拼写并在控制台启用 Key |
@@ -248,7 +252,7 @@ stateDiagram-v2
 | `404 Not Found`   | `40402` | 发票物理文件不存在或未上传完成 | 等待发票状态流转至 COMPLETED 再下载 |
 | `409 Conflict`    | `40900` | 数据库并发乐观锁冲突 | 重新刷新数据后发起操作 |
 | `409 Conflict`    | `40902` | 幂等冲突（发票 Idempotency-Key 已用于不同内容，或该单已被处理无法取消） | 检查是否篡改了重复提交的报文内容 |
-| `409 Conflict`    | `40903` | 盖章 Idempotency-Key 已用于不同文件 | 为新文件生成全新 Idempotency-Key |
+| `409 Conflict`    | `40903` | 盖章 Idempotency-Key 已用于不同文件、文件金额或盖章公司 | 为新文件生成全新 Idempotency-Key |
 | `409 Conflict`    | `40904` | 相同 Idempotency-Key 的上传请求正在处理中 | 稍候调用列表接口查询上传结果 |
 | `413 Payload Large`| `41300` | 单文件体积超限（发票上传限 10MB，盖章上传限 50MB） | 压缩后重新上传 |
 | `413 Payload Large`| `41302` | 批量开票请求体 JSON 体积超过 **512KB** 限制 | 减少单次批量提交的记录数量 |
@@ -453,7 +457,7 @@ stateDiagram-v2
 - `invoiceType`（String，可选，默认 `技术服务费`）：开票类型白名单。
 - `invoiceCategory`（String，可选，默认 `NORMAL`）：`NORMAL` 普票 / `VAT_SPECIAL` 专票。
 - `sellerCompany`（String，可选，默认 `DEFAULT`）：`DEFAULT` 普通公司 / `TECH` 科技公司。
-- `taxRate`（String，普票可选默认 `EXEMPT`，专票必填）：税率 / 是否免税，`EXEMPT` 免税或 `1%`~`13%` 整数税率；普通公司普票 `EXEMPT`/`6%`~`13%`，普通公司专票 `6%`~`13%`，科技公司普票 `EXEMPT`/`1%`~`5%`，科技公司专票 `1%`~`13%`。
+- `taxRate`（String，普票可选默认 `EXEMPT`，专票必填）：税率 / 是否免税，`EXEMPT` 免税或 `1%`~`13%` 整数税率；普通公司普票 `EXEMPT`/`6%`~`13%`，普通公司专票 `6%`~`13%`，科技公司普票 `EXEMPT`/`1%`~`5%`，科技公司专票仅 `1%`、`3%`。
 - `remark`（String，可选）：备注（$\le 500$ 字符）。
 
 > 批量明细**不支持 `outTradeNo`**。请保存成功响应中每行的 `items[].invoiceId`，后续通过「按内部 ID」系列接口（5.2.3 / 5.2.5 / 5.2.7）查询、取消与下载。
@@ -669,7 +673,7 @@ stateDiagram-v2
 
 #### 5.3.1 上传待盖章文件 (Multipart)
 
-- **接口描述**：上传需要物理加盖公章的合同、证明或协议文件。上传成功后系统按文件金额从独立盖章钱包前置扣除服务费 = max(¥10, `sealAmount` × 1%)。
+- **接口描述**：上传需要物理加盖公章的合同、证明或协议文件。上传成功后系统按所选盖章公司的标准，从独立盖章钱包前置扣除服务费 = max(起步价, `sealAmount` × 费率)，见 [2.2 盖章独立服务费机制](#22-盖章独立服务费机制)。
 - **请求方式**：`POST`
 - **请求路径**：`/api/open/v1/documents`
 - **Content-Type**：`multipart/form-data`
@@ -678,12 +682,13 @@ stateDiagram-v2
   - `Idempotency-Key`：`string`（**必填**，16~64位唯一键）
 - **请求参数 (Form Data)**：
   - `file`：待盖章文件二进制，文件大小 $\le 50\text{MB}$。
-  - `sealAmount`：**必填**，需盖章文件的金额（元），大于 0，最多 10 位整数和 2 位小数，如 `5000.00`。不传或格式错误返回 `40003`。
+  - `sealAmount`：**必填**，需盖章文件的金额（元），大于 0，最多 10 位整数和 2 位小数，如 `5000.00`。不传或格式错误返回 `40003`；按所选公司计算的服务费超过 ¥99,999,999.99 时也返回 `40003`（请拆分后分别提交）。
+  - `sealCompany`：**必填**，盖章公司全称，取值 `成都毗朵文化传播有限公司`（起步 ¥10，¥1,000 以上按 1%）或 `成都宇联山海科技有限公司`（起步 ¥20，¥1,000 以上按 2%）。不传或不在可选范围内返回 `40011`。
 - **扩展名安全黑名单**：
   系统严禁上传以下高危程序与脚本文件（命中将返回 `40007`）：  
   `exe`, `bat`, `sh`, `cmd`, `ps1`, `vbs`, `msi`, `dll`, `com`, `scr`, `jsp`, `jspx`, `php`, `asp`, `aspx`。
 - **文件防重特性**：
-  同一商户使用相同的 `Idempotency-Key` 重复上传内容、大小及 SHA-256 完全一致的文件且 `sealAmount` 相同，系统直接返回首次上传记录，**不重复扣费**；文件或 `sealAmount` 不同则返回 `40903`。
+  同一商户使用相同的 `Idempotency-Key` 重复上传内容、大小及 SHA-256 完全一致的文件且 `sealAmount`、`sealCompany` 均相同，系统直接返回首次上传记录，**不重复扣费**；文件、`sealAmount` 或 `sealCompany` 不同则返回 `40903`。
 
 **响应示例**：
 ```json
@@ -695,6 +700,7 @@ stateDiagram-v2
     "sourceFileName": "劳动合同及保密协议.pdf",
     "sourceFileSize": 2048560,
     "sourceFileExt": "pdf",
+    "sealCompany": "成都毗朵文化传播有限公司",
     "sealAmount": 5000.00,
     "feeAmount": 50.00,
     "status": "PENDING",
@@ -731,6 +737,7 @@ stateDiagram-v2
       "sourceFileName": "劳动合同及保密协议.pdf",
       "sourceFileSize": 2048560,
       "sourceFileExt": "pdf",
+      "sealCompany": "成都毗朵文化传播有限公司",
       "feeAmount": 10.00,
       "status": "COMPLETED",
       "rejectReason": null,
@@ -765,6 +772,7 @@ stateDiagram-v2
     "sourceFileName": "劳动合同及保密协议.pdf",
     "sourceFileSize": 2048560,
     "sourceFileExt": "pdf",
+    "sealCompany": "成都毗朵文化传播有限公司",
     "feeAmount": 10.00,
     "status": "CANCELLED",
     "rejectReason": null,
@@ -1038,13 +1046,15 @@ class BobapiClient:
         return None
 
     # ------------------------------------------------------------------ 盖章
-    def upload_document(self, file_path: Path, seal_amount: str, idempotency_key: str) -> dict:
-        """上传待盖章文件，seal_amount 为文件金额（如 "5000.00"），服务费 = max(10, 文件金额 × 1%)。
-        超时后用同一个 idempotency_key 重传同一文件、同一金额不会重复扣费"""
+    def upload_document(self, file_path: Path, seal_amount: str, seal_company: str,
+                        idempotency_key: str) -> dict:
+        """上传待盖章文件，seal_amount 为文件金额（如 "5000.00"），seal_company 为盖章公司全称：
+        「成都毗朵文化传播有限公司」服务费 = max(10, 文件金额 × 1%)，「成都宇联山海科技有限公司」服务费 = max(20, 文件金额 × 2%)。
+        超时后用同一个 idempotency_key 重传同一文件、同一金额、同一公司不会重复扣费"""
         content = file_path.read_bytes()  # 读入内存，429 重试时可重复发送（单文件 ≤50MB）
         return self._call("POST", "/documents",
                           files={"file": (file_path.name, content)},
-                          data={"sealAmount": seal_amount},
+                          data={"sealAmount": seal_amount, "sealCompany": seal_company},
                           headers={"Idempotency-Key": idempotency_key})
 
     def list_documents(self, status: str = "ALL") -> list:
@@ -1094,7 +1104,8 @@ if __name__ == "__main__":
     print("[+] 发票已保存：" if saved else "[-] 未拿到发票文件", saved or "")
 
     # 4. 盖章：上传 → 查询 → 下载
-    doc = client.upload_document(Path("./contract.pdf"), seal_amount="5000.00", idempotency_key=f"seal:{order_no}")
+    doc = client.upload_document(Path("./contract.pdf"), seal_amount="5000.00",
+                                 seal_company="成都毗朵文化传播有限公司", idempotency_key=f"seal:{order_no}")
     print(f"[+] 盖章申请已提交：id={doc['id']}，状态={doc['status']}")
     for d in client.list_documents("COMPLETED"):
         if d["downloadable"]:
@@ -1292,12 +1303,14 @@ public class BobapiClient {
     }
 
     // ------------------------------------------------------------------ 盖章
-    /** 上传待盖章文件（multipart/form-data，字段 file + 必填 sealAmount 文件金额，如 "5000.00"） */
-    public JsonNode uploadDocument(Path file, String sealAmount, String idempotencyKey) throws IOException, InterruptedException {
+    /** 上传待盖章文件（multipart/form-data，字段 file + 必填 sealAmount 文件金额，如 "5000.00" + 必填 sealCompany 盖章公司全称） */
+    public JsonNode uploadDocument(Path file, String sealAmount, String sealCompany, String idempotencyKey) throws IOException, InterruptedException {
         String boundary = "----bobapi" + UUID.randomUUID().toString().replace("-", "");
         String fileName = file.getFileName().toString().replace("\"", "");
         byte[] head = ("--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"sealAmount\"\r\n\r\n" + sealAmount + "\r\n"
+                + "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"sealCompany\"\r\n\r\n" + sealCompany + "\r\n"
                 + "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n"
                 + "Content-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8);
@@ -1470,10 +1483,11 @@ const bobapi = {
     bobapi.download(`/invoices/by-out-trade-no/${enc(outTradeNo)}/download`, savePath),
 
   /** 上传待盖章文件：用 Buffer 构造表单，429 重试时可重复发送 */
-  async uploadDocument(filePath, sealAmount, idempotencyKey) {
+  async uploadDocument(filePath, sealAmount, sealCompany, idempotencyKey) {
     const form = new FormData();
     form.append('file', await fs.readFile(filePath), path.basename(filePath));
-    form.append('sealAmount', String(sealAmount)); // 必填：文件金额（元），服务费 = max(10, 文件金额 × 1%)
+    form.append('sealAmount', String(sealAmount)); // 必填：文件金额（元）
+    form.append('sealCompany', sealCompany); // 必填：盖章公司全称，文化传播公司 max(10, 金额 × 1%)，科技公司 max(20, 金额 × 2%)
     return call(api.post('/documents', form.getBuffer(), {
       headers: { ...form.getHeaders(), 'Idempotency-Key': idempotencyKey },
       maxBodyLength: 60 * 1024 * 1024,
@@ -1517,7 +1531,7 @@ async function main() {
     }
   }
 
-  const doc = await bobapi.uploadDocument('./contract.pdf', '5000.00', `seal:${outTradeNo}`);
+  const doc = await bobapi.uploadDocument('./contract.pdf', '5000.00', '成都毗朵文化传播有限公司', `seal:${outTradeNo}`);
   console.log(`盖章申请已提交: id=${doc.id}, 状态=${doc.status}`);
 }
 
@@ -1602,7 +1616,9 @@ curl --fail -o invoice_1024.png "$BASE/invoices/1024/download" -H "X-API-KEY: $K
 curl -X POST "$BASE/documents" \
      -H "X-API-KEY: $KEY" \
      -H "Idempotency-Key: seal:CURL_20261031_001" \
-     -F "file=@/path/to/contract.pdf"
+     -F "file=@/path/to/contract.pdf" \
+     -F "sealAmount=5000.00" \
+     -F "sealCompany=成都毗朵文化传播有限公司"
 ```
 
 #### 8. 查询 / 撤销 / 下载盖章文件
@@ -1641,7 +1657,7 @@ curl --fail -o sealed_56.pdf "$BASE/documents/56/download" -H "X-API-KEY: $KEY"
 - **开票余额不足**：商户余额小于本次开票的扣除金额（开票金额 × 扣除费率）。
   - 扣除费率 = 税率（免税按 0%）+ 加点：普通公司普票 +3%、普通公司专票 +4%、科技公司普票 +4%、科技公司专票 +5%（详见 2.1）。
   - 处理方式：请在 Web 界面【我的余额】提交充值申请并完成对公转账，管理员审核通过后按 1:1 自动入账。
-- **盖章额度不足**：盖章业务扣除独立的盖章钱包，服务费 = max(¥10, 文件金额 × 1%)，需单独申请充值盖章额度。
+- **盖章额度不足**：盖章业务扣除独立的盖章钱包，服务费按所选盖章公司计算（文化传播公司 max(¥10, 文件金额 × 1%)，科技公司 max(¥20, 文件金额 × 2%)），需单独申请充值盖章额度。
 
 ### Q3: 提示 `40003 开票类型必须为：技术服务费、AI订阅服务费...`？
 - 系统服务端对 `invoiceType` 设有严格白名单校验，必须为以下八种之一（完全匹配）：

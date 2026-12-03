@@ -419,4 +419,79 @@ describe('AdminInvoice', () => {
       .find(c => c.props('placeholder') === '请选择税率')
     expect(taxRateSelect?.props('modelValue')).toBe('')
   })
+
+  it('starts clipboard write synchronously before previewInvoice resolves when copying completed invoice', async () => {
+    let resolvePreview!: (value: { data: Blob }) => void
+    const completedRow: Invoice = {
+      ...pendingInvoice,
+      id: 701,
+      status: 'COMPLETED',
+      downloadable: true,
+      fileExists: true,
+      fileName: 'invoice.png'
+    }
+    mockedInvoiceApi.getAllInvoices.mockResolvedValue([completedRow])
+    mockedInvoiceApi.previewInvoice.mockImplementation(
+      () => new Promise((resolve) => {
+        resolvePreview = resolve
+      }) as never
+    )
+
+    class MockClipboardItem {
+      types: string[]
+      constructor(public items: Record<string, Blob | Promise<Blob>>) {
+        this.types = Object.keys(items)
+      }
+    }
+    const mockWrite = vi.fn().mockImplementation(async (items: MockClipboardItem[]) => {
+      await items[0].items['image/png']
+    })
+
+    vi.stubGlobal('ClipboardItem', MockClipboardItem)
+    vi.stubGlobal('navigator', {
+      clipboard: { write: mockWrite }
+    })
+
+    const page = await mountPage()
+    const copyBtn = page.findAll('button').find(b => b.text().trim() === '复制')
+    expect(copyBtn).toBeDefined()
+
+    await copyBtn!.trigger('click')
+    expect(mockWrite).toHaveBeenCalledTimes(1)
+
+    resolvePreview({ data: new Blob(['admin-png'], { type: 'image/png' }) })
+    await flushPromises()
+
+    expect(ElMessage.success).toHaveBeenCalledWith('发票图片已复制到剪贴板')
+  })
+
+  it('warns before writing clipboard when completed invoice file is pdf', async () => {
+    const mockWrite = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('ClipboardItem', class { constructor(public items: any) {} })
+    vi.stubGlobal('navigator', {
+      clipboard: { write: mockWrite }
+    })
+
+    mockedInvoiceApi.getAllInvoices.mockResolvedValue([
+      {
+        ...pendingInvoice,
+        id: 702,
+        status: 'COMPLETED',
+        downloadable: true,
+        fileExists: true,
+        fileName: 'invoice.pdf'
+      }
+    ])
+
+    const page = await mountPage()
+    const copyBtn = page.findAll('button').find(b => b.text().trim() === '复制')
+    expect(copyBtn).toBeDefined()
+
+    await copyBtn!.trigger('click')
+    await flushPromises()
+
+    expect(mockedInvoiceApi.previewInvoice).not.toHaveBeenCalled()
+    expect(mockWrite).not.toHaveBeenCalled()
+    expect(ElMessage.warning).toHaveBeenCalledWith('该发票为 PDF 格式，暂不支持直接复制图片，请使用下载功能')
+  })
 })

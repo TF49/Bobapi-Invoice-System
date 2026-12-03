@@ -18,6 +18,8 @@ public class SealDocumentResponse {
     private String sourceFileExt;
     private String sealedFileName;
     private Long sealedFileSize;
+    /** 盖章公司全称，V39 之前的记录为空（未指定） */
+    private String sealCompany;
     /** 文件金额（元），V37 之前的记录为空 */
     private BigDecimal sealAmount;
     /** 实际扣除的服务费（元） */

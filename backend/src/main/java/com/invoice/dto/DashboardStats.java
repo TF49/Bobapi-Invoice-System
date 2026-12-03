@@ -455,8 +455,8 @@ public record DashboardStats(
             Long cancelledCount,
             BigDecimal sealAmountTotal,  // 有效工单文件金额合计（旧工单未填写，不计入）
             BigDecimal feeIncome,        // 有效工单服务费收入
-            Long minFeeCount,            // 按起步价 ¥10 计费的有效工单数（含旧工单）
-            Long rateFeeCount,           // 按文件金额 1% 计费的有效工单数
+            Long minFeeCount,            // 按所选盖章公司起步价计费的有效工单数（含旧工单）
+            Long rateFeeCount,           // 按文件金额比例（文化传播 1% / 科技 2%）计费的有效工单数
             Long legacyCount             // 规则调整前未填写文件金额的有效工单数
     ) {
         public static SealServiceStat empty() {

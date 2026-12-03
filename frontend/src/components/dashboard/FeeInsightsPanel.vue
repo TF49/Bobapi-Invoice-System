@@ -41,7 +41,7 @@
           <span class="insight-icon warm"><Stamp /></span>
           <div>
             <h3>盖章业务统计</h3>
-            <p>服务费 = max(¥10, 文件金额 × 1%)，撤销 / 驳回的服务费已退还，不计入收入</p>
+            <p>服务费 = max(起步价, 文件金额 × 费率)：文化传播公司 ¥10 / 1%，科技公司 ¥20 / 2%；撤销 / 驳回的服务费已退还，不计入收入</p>
           </div>
         </header>
         <div class="seal-counts">
@@ -60,14 +60,14 @@
             <dd>¥{{ money(seal.sealAmountTotal) }}</dd>
           </div>
         </dl>
-        <div class="tier-bar" :aria-label="`起步价 ${seal.minFeeCount} 单，按 1% 计费 ${seal.rateFeeCount} 单`">
+        <div class="tier-bar" :aria-label="`起步价 ${seal.minFeeCount} 单，按比例计费 ${seal.rateFeeCount} 单`">
           <div class="tier-bar-track">
             <span class="tier-min" :style="{ width: `${minFeeShare}%` }" />
             <span class="tier-rate" :style="{ width: `${rateFeeShare}%` }" />
           </div>
           <div class="tier-legend">
-            <span><i class="dot dot-min" />起步价 ¥10：<strong data-testid="seal-min-fee-count">{{ seal.minFeeCount }}</strong> 单（{{ minFeeShare.toFixed(0) }}%）</span>
-            <span><i class="dot dot-rate" />按 1% 计费：<strong data-testid="seal-rate-fee-count">{{ seal.rateFeeCount }}</strong> 单（{{ rateFeeShare.toFixed(0) }}%）</span>
+            <span><i class="dot dot-min" />按起步价：<strong data-testid="seal-min-fee-count">{{ seal.minFeeCount }}</strong> 单（{{ minFeeShare.toFixed(0) }}%）</span>
+            <span><i class="dot dot-rate" />按比例计费：<strong data-testid="seal-rate-fee-count">{{ seal.rateFeeCount }}</strong> 单（{{ rateFeeShare.toFixed(0) }}%）</span>
           </div>
           <p v-if="seal.legacyCount > 0" class="insight-note">其中 {{ seal.legacyCount }} 单为规则调整前提交（未填文件金额，固定 ¥10）</p>
         </div>

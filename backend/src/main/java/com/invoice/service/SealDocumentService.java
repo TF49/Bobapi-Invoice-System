@@ -87,15 +87,16 @@ public class SealDocumentService {
     public record UploadResult(SealDocumentResponse document, boolean duplicate) {}
 
     /**
-     * 扣费流水备注，例如「申请文件盖章扣费（文件金额 ¥5000.00 × 1% = ¥50.00；合同.pdf）」；
+     * 扣费流水备注，例如「申请文件盖章扣费（成都宇联山海科技有限公司，文件金额 ¥5000.00 × 2% = ¥100.00；合同.pdf）」；
      * 文件名过长时截断，保证不超过流水备注列宽
      */
-    static String buildDeductRemark(String fileName, BigDecimal sealAmount, BigDecimal sealFee) {
-        String formula = sealFee.compareTo(UserSealQuotaService.SINGLE_SEAL_FEE) == 0
-                && sealAmount.multiply(UserSealQuotaService.SEAL_FEE_RATE).compareTo(UserSealQuotaService.SINGLE_SEAL_FEE) < 0
-                ? "文件金额 ¥" + sealAmount.toPlainString() + "，不足 ¥1000 按起步价 ¥10.00"
-                : "文件金额 ¥" + sealAmount.toPlainString() + " × 1% = ¥" + sealFee.toPlainString();
-        String prefix = "申请文件盖章扣费（" + formula + "；";
+    static String buildDeductRemark(String fileName, SealCompany sealCompany, BigDecimal sealAmount, BigDecimal sealFee) {
+        String formula = sealCompany.isMinimumFee(sealAmount)
+                ? "文件金额 ¥" + sealAmount.toPlainString() + "，不足 ¥" + sealCompany.threshold().toPlainString()
+                        + " 按起步价 ¥" + sealFee.toPlainString()
+                : "文件金额 ¥" + sealAmount.toPlainString() + " × " + sealCompany.ratePercentText()
+                        + " = ¥" + sealFee.toPlainString();
+        String prefix = "申请文件盖章扣费（" + sealCompany.fullName() + "，" + formula + "；";
         int room = MAX_TRANSACTION_REMARK_LENGTH - prefix.length() - 1;
         String name = fileName == null ? "" : fileName;
         if (name.length() > room) {
@@ -104,16 +105,20 @@ public class SealDocumentService {
         return prefix + name + "）";
     }
 
-    /** 文件金额：最多 10 位整数、2 位小数（服务费上限 99,999,999.99 与 fee_amount 列宽一致） */
+    /** 单笔服务费上限，与 seal_document.fee_amount 列宽 DECIMAL(10, 2) 一致；超出时写库会溢出 */
+    static final BigDecimal MAX_SEAL_FEE = new BigDecimal("99999999.99");
+    /** 管理端按盖章公司筛选时，表示「未指定公司的历史工单」 */
+    public static final String SEAL_COMPANY_FILTER_UNSPECIFIED = "UNSPECIFIED";
+    /** 文件金额：最多 10 位整数、2 位小数 */
     private static final Pattern SEAL_AMOUNT_PATTERN = Pattern.compile("^\\d{1,10}(?:\\.\\d{1,2})?$");
     private static final int MAX_TRANSACTION_REMARK_LENGTH = 255;
 
     /**
-     * 用户上传待盖章文件（格式不限），按文件金额计算服务费并原子前置扣款
+     * 用户上传待盖章文件（格式不限），按盖章公司与文件金额计算服务费并原子前置扣款
      */
     @Transactional
-    public SealDocumentResponse uploadSourceDocument(Long userId, MultipartFile file, String sealAmount) {
-        return uploadSourceDocument(userId, file, sealAmount, null).document();
+    public SealDocumentResponse uploadSourceDocument(Long userId, MultipartFile file, String sealAmount, String sealCompany) {
+        return uploadSourceDocument(userId, file, sealAmount, sealCompany, null).document();
     }
 
     /**
@@ -136,17 +141,23 @@ public class SealDocumentService {
 
     /**
      * 上传待盖章文件，按 (userId, idempotencyKey) 防重。
-     * 相同幂等键 + 文件名、大小、内容 SHA-256、文件金额均相同：直接返回已有记录，不再扣费；
-     * 相同幂等键但文件或文件金额不同：拒绝，避免调用方误用幂等键。
-     * 服务费 = max(10 元, 文件金额 × 1%)，见 {@link UserSealQuotaService#calculateSealFee(BigDecimal)}。
+     * 相同幂等键 + 文件名、大小、内容 SHA-256、文件金额、盖章公司均相同：直接返回已有记录，不再扣费；
+     * 相同幂等键但文件、文件金额或盖章公司不同：拒绝，避免调用方误用幂等键。
+     * 盖章公司必填（见 {@link SealCompany}），服务费 = max(该公司起步价, 文件金额 × 该公司费率)。
      */
     @Transactional
-    public UploadResult uploadSourceDocument(Long userId, MultipartFile file, String sealAmount, String idempotencyKey) {
+    public UploadResult uploadSourceDocument(Long userId, MultipartFile file, String sealAmount,
+                                             String sealCompany, String idempotencyKey) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, 40001, "请选择待上传的文件");
         }
         BigDecimal normalizedSealAmount = normalizeSealAmount(sealAmount);
-        BigDecimal sealFee = UserSealQuotaService.calculateSealFee(normalizedSealAmount);
+        SealCompany company = SealCompany.fromFullName(sealCompany);
+        BigDecimal sealFee = UserSealQuotaService.calculateSealFee(company, normalizedSealAmount);
+        if (sealFee.compareTo(MAX_SEAL_FEE) > 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, 40003,
+                    "文件金额过大，单笔服务费不能超过 ¥" + MAX_SEAL_FEE.toPlainString() + "，请拆分后分别提交");
+        }
 
         String originalFilename = StringUtils.cleanPath(
                 file.getOriginalFilename() != null ? file.getOriginalFilename() : "document"
@@ -196,6 +207,11 @@ public class SealDocumentService {
                     throw new BusinessException(HttpStatus.CONFLICT, 40903,
                             "Idempotency-Key 已用于文件金额不同的申请，请为新申请使用新的 Idempotency-Key");
                 }
+                // V39 之前的记录没有盖章公司，无法比较
+                if (existing.getSealCompany() != null && !existing.getSealCompany().equals(company.fullName())) {
+                    throw new BusinessException(HttpStatus.CONFLICT, 40903,
+                            "Idempotency-Key 已用于盖章公司不同的申请，请为新申请使用新的 Idempotency-Key");
+                }
                 return new UploadResult(toResponse(existing, null), true);
             }
         }
@@ -209,6 +225,7 @@ public class SealDocumentService {
         document.setSourceFileSize(file.getSize());
         document.setSourceFileSha256(sourceSha256);
         document.setSourceFileExt(extension);
+        document.setSealCompany(company.fullName());
         document.setSealAmount(normalizedSealAmount);
         document.setFeeAmount(sealFee);
         document.setStatus(STATUS_PENDING);
@@ -226,7 +243,7 @@ public class SealDocumentService {
         // 2. 前置扣除服务费（排他锁校验并扣减，余额不足直接抛出异常终止，不产生物理文件）
         userSealQuotaService.deductQuota(
                 userId, document.getId(), sealFee,
-                buildDeductRemark(originalFilename, normalizedSealAmount, sealFee)
+                buildDeductRemark(originalFilename, company, normalizedSealAmount, sealFee)
         );
 
         // 3. 落盘保存文件到物理磁盘
@@ -274,12 +291,19 @@ public class SealDocumentService {
     }
 
     /**
-     * 管理员/开票员获取全部盖章文件列表
+     * 管理员/开票员获取全部盖章文件列表，可按盖章公司筛选：
+     * 为空或 ALL 不筛选；{@link #SEAL_COMPANY_FILTER_UNSPECIFIED} 只看未指定公司的历史工单；其余须为可选公司全称
      */
-    public List<SealDocumentResponse> getAllDocuments(String status, String username) {
+    public List<SealDocumentResponse> getAllDocuments(String status, String username, String sealCompany) {
         LambdaQueryWrapper<SealDocument> wrapper = new LambdaQueryWrapper<>();
         if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
             wrapper.eq(SealDocument::getStatus, status.toUpperCase(Locale.ROOT));
+        }
+        String companyFilter = sealCompany == null ? "" : sealCompany.trim();
+        if (SEAL_COMPANY_FILTER_UNSPECIFIED.equalsIgnoreCase(companyFilter)) {
+            wrapper.isNull(SealDocument::getSealCompany);
+        } else if (!companyFilter.isEmpty() && !"ALL".equalsIgnoreCase(companyFilter)) {
+            wrapper.eq(SealDocument::getSealCompany, SealCompany.fromFullName(companyFilter).fullName());
         }
         if (username != null && !username.isBlank()) {
             List<User> matchedUsers = userMapper.selectList(
@@ -326,7 +350,7 @@ public class SealDocumentService {
             throw new BusinessException(HttpStatus.CONFLICT, 40902, "该文件已被处理或撤销，无法重复取消");
         }
 
-        // CAS 更新成功后，退回 10 元额度
+        // CAS 更新成功后，按该工单实际扣除的服务费原样退回
         userSealQuotaService.refundQuota(
                 document.getUserId(), document.getId(), document.getFeeAmount(),
                 "撤销盖章申请退费（" + document.getSourceFileName() + "）"
@@ -364,7 +388,7 @@ public class SealDocumentService {
             throw new BusinessException(HttpStatus.CONFLICT, 40902, "该文件已被处理或撤销，无法重复驳回");
         }
 
-        // 自动退费 10 元给申请用户
+        // 按该工单实际扣除的服务费自动退回给申请用户
         userSealQuotaService.refundQuota(
                 document.getUserId(), document.getId(), document.getFeeAmount(),
                 "管理员驳回盖章申请退款（原因：" + reason + "）"
@@ -623,6 +647,7 @@ public class SealDocumentService {
         resp.setSourceFileExt(d.getSourceFileExt());
         resp.setSealedFileName(d.getSealedFileName());
         resp.setSealedFileSize(d.getSealedFileSize());
+        resp.setSealCompany(d.getSealCompany());
         resp.setSealAmount(d.getSealAmount());
         resp.setFeeAmount(d.getFeeAmount());
         resp.setStatus(d.getStatus());

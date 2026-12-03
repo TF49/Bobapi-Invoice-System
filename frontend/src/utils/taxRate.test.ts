@@ -3,6 +3,7 @@ import {
   calculateDeductAmount,
   coerceTaxRate,
   describeDeductRate,
+  describeTaxRateRange,
   getDeductRatePercent,
   getTaxRateOptionsWithFee,
   getAllowedTaxRates,
@@ -21,9 +22,15 @@ describe('tax rate by seller company and invoice category', () => {
     expect(getAllowedTaxRates('DEFAULT', 'VAT_SPECIAL')).toEqual(range(6, 13))
   })
 
-  it('offers 免税 + 1%~5% for 科技公司普票 and 1%~13% for 科技公司专票', () => {
+  it('offers 免税 + 1%~5% for 科技公司普票 and only 1%/3% for 科技公司专票', () => {
     expect(getAllowedTaxRates('TECH', 'NORMAL')).toEqual(['EXEMPT', ...range(1, 5)])
-    expect(getAllowedTaxRates('TECH', 'VAT_SPECIAL')).toEqual(range(1, 13))
+    expect(getAllowedTaxRates('TECH', 'VAT_SPECIAL')).toEqual(['1%', '3%'])
+  })
+
+  it('describes contiguous ranges with ~ and discrete rates with 、', () => {
+    expect(describeTaxRateRange('DEFAULT', 'NORMAL')).toBe('免税、6%~13%')
+    expect(describeTaxRateRange('TECH', 'NORMAL')).toBe('免税、1%~5%')
+    expect(describeTaxRateRange('TECH', 'VAT_SPECIAL')).toBe('1%、3%')
   })
 
   it('labels 免税 in options', () => {
@@ -35,7 +42,9 @@ describe('tax rate by seller company and invoice category', () => {
     expect(isTaxRateAllowed('5%', 'DEFAULT', 'NORMAL')).toBe(false)
     expect(isTaxRateAllowed('EXEMPT', 'DEFAULT', 'VAT_SPECIAL')).toBe(false)
     expect(isTaxRateAllowed('6%', 'TECH', 'NORMAL')).toBe(false)
-    expect(isTaxRateAllowed('13%', 'TECH', 'VAT_SPECIAL')).toBe(true)
+    expect(isTaxRateAllowed('3%', 'TECH', 'VAT_SPECIAL')).toBe(true)
+    expect(isTaxRateAllowed('2%', 'TECH', 'VAT_SPECIAL')).toBe(false)
+    expect(isTaxRateAllowed('13%', 'TECH', 'VAT_SPECIAL')).toBe(false)
   })
 
   it('returns readable validation errors', () => {
@@ -45,13 +54,16 @@ describe('tax rate by seller company and invoice category', () => {
     expect(validateTaxRateFor('5%', 'DEFAULT', 'VAT_SPECIAL')).toBe('普通公司专票仅支持 6%~13%')
     expect(validateTaxRateFor('8%', 'TECH', 'NORMAL')).toBe('科技公司普票仅支持免税、1%~5%')
     expect(validateTaxRateFor('14%', 'TECH', 'VAT_SPECIAL')).toBe('税率必须为免税或 1%~13% 的整数税率')
-    expect(validateTaxRateFor('9%', 'TECH', 'VAT_SPECIAL')).toBeNull()
+    expect(validateTaxRateFor('9%', 'TECH', 'VAT_SPECIAL')).toBe('科技公司专票仅支持 1%、3%')
+    expect(validateTaxRateFor('3%', 'TECH', 'VAT_SPECIAL')).toBeNull()
   })
 
   it('keeps allowed rates, falls back to 免税 for 普票 and clears for 专票', () => {
     expect(coerceTaxRate('8%', 'DEFAULT', 'NORMAL')).toBe('8%')
     expect(coerceTaxRate('8%', 'TECH', 'NORMAL')).toBe('EXEMPT')
     expect(coerceTaxRate('EXEMPT', 'TECH', 'VAT_SPECIAL')).toBe('')
+    expect(coerceTaxRate('6%', 'TECH', 'VAT_SPECIAL')).toBe('')
+    expect(coerceTaxRate('3%', 'TECH', 'VAT_SPECIAL')).toBe('3%')
     expect(coerceTaxRate('3%', 'DEFAULT', 'VAT_SPECIAL')).toBe('')
     expect(coerceTaxRate(null, 'TECH', 'NORMAL')).toBe('EXEMPT')
     expect(coerceTaxRate('', 'DEFAULT', 'VAT_SPECIAL')).toBe('')
@@ -79,7 +91,7 @@ describe('tax rate by seller company and invoice category', () => {
     expect(getDeductRatePercent('EXEMPT', 'TECH', 'NORMAL')).toBe(4)
     expect(getDeductRatePercent('5%', 'TECH', 'NORMAL')).toBe(9)
     expect(getDeductRatePercent('1%', 'TECH', 'VAT_SPECIAL')).toBe(6)
-    expect(getDeductRatePercent('13%', 'TECH', 'VAT_SPECIAL')).toBe(18)
+    expect(getDeductRatePercent('3%', 'TECH', 'VAT_SPECIAL')).toBe(8)
     expect(getDeductRatePercent('', 'TECH', 'VAT_SPECIAL')).toBeNull()
   })
 
@@ -92,7 +104,7 @@ describe('tax rate by seller company and invoice category', () => {
   })
 
   it('labels options with the deduct rate and describes the formula', () => {
-    expect(getTaxRateOptionsWithFee('TECH', 'VAT_SPECIAL').map(o => o.label).slice(0, 2)).toEqual(['1%（扣 6%）', '2%（扣 7%）'])
+    expect(getTaxRateOptionsWithFee('TECH', 'VAT_SPECIAL').map(o => o.label)).toEqual(['1%（扣 6%）', '3%（扣 8%）'])
     expect(describeDeductRate('EXEMPT', 'DEFAULT', 'NORMAL')).toBe('免税 + 3%')
     expect(describeDeductRate('6%', 'DEFAULT', 'VAT_SPECIAL')).toBe('税率 6% + 4%')
   })

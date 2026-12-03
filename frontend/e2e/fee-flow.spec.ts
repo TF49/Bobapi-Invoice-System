@@ -194,12 +194,14 @@ test('3. 手动申请开票：下拉标注扣除费率、显示公式，提交�
   await expect(options.filter({ hasText: '免税' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  // 切到科技公司专票：6% 仍在 1%~13% 内，扣除费率 = 6% + 5%
+  // 切到科技公司专票：仅支持 1%、3%，6% 被清空，需重新选择
   await dialog.locator('.el-radio', { hasText: '科技公司' }).click()
-  await expect(hint).toContainText('预计扣除金额：¥11.00')
-  await expect(hint).toContainText('扣除费率 = 税率 6% + 5%')
+  await expect(hint).toContainText('请选择税率后显示预计扣除金额')
+  await taxSelect.click()
+  await expect(options).toHaveText(['1%（扣 6%）', '3%（扣 8%）'])
+  await page.keyboard.press('Escape')
 
-  // 切回科技公司普票：6% 超出 1%~5%，自动回落为免税 → 4%
+  // 切回科技公司普票：税率为空，自动回落为免税 → 4%
   await dialog.locator('.el-radio', { hasText: '普票' }).click()
   await expect(hint).toContainText('预计扣除金额：¥4.00')
   await expect(hint).toContainText('扣除费率 = 免税 + 4%')
@@ -239,7 +241,7 @@ test('4. API Key 申请开票：单张、批量、余额不足与取消退款', 
     { label: '普通公司专票 13%', data: { sellerCompany: 'DEFAULT', invoiceCategory: 'VAT_SPECIAL', taxRate: '13%' }, feeRate: 0.17, deduct: 17 },
     { label: '科技公司普票 5%', data: { sellerCompany: 'TECH', invoiceCategory: 'NORMAL', taxRate: '0.05' }, feeRate: 0.09, deduct: 9 },
     { label: '科技公司专票 1%', data: { sellerCompany: 'TECH', invoiceCategory: 'VAT_SPECIAL', taxRate: '1' }, feeRate: 0.06, deduct: 6 },
-    { label: '科技公司专票 13%，金额 20.50', data: { sellerCompany: 'TECH', invoiceCategory: 'VAT_SPECIAL', taxRate: '13%', amount: 20.5 }, feeRate: 0.18, deduct: 3.69 }
+    { label: '科技公司专票 3%，金额 20.50', data: { sellerCompany: 'TECH', invoiceCategory: 'VAT_SPECIAL', taxRate: '3%', amount: 20.5 }, feeRate: 0.08, deduct: 1.64 }
   ]
   for (const c of cases) {
     const body = await openInvoice({ ...c.data, outTradeNo: idem('otn') })
@@ -272,16 +274,16 @@ test('4. API Key 申请开票：单张、批量、余额不足与取消退款', 
   expect(await getBalance(), '批量后余额').toBe(balance)
 
   // 余额不足：整笔拒绝，余额不变
-  const tooMuch = await openInvoice({ sellerCompany: 'TECH', invoiceCategory: 'VAT_SPECIAL', taxRate: '13%', amount: 99999999, outTradeNo: idem('big') })
+  const tooMuch = await openInvoice({ sellerCompany: 'TECH', invoiceCategory: 'VAT_SPECIAL', taxRate: '3%', amount: 99999999, outTradeNo: idem('big') })
   expect(tooMuch.code).toBe(40002)
   expect(tooMuch.message).toContain('余额不足')
   expect(await getBalance()).toBe(balance)
 
-  // 取消：按开票时实际扣除金额原样退还（科技专票 13% 的 3.69）
+  // 取消：按开票时实际扣除金额原样退还（科技专票 3% 的 1.64）
   const cancelId = createdInvoiceIds[createdInvoiceIds.length - 3]
   const cancelRes = await api.post(`${API_URL}/open/v1/invoices/${cancelId}/cancel`, { headers: { 'X-API-KEY': apiKey } })
   expect((await cancelRes.json()).code).toBe(200)
-  expect(await getBalance(), '取消后退还 3.69').toBe(money(balance + 3.69))
+  expect(await getBalance(), '取消后退还 1.64').toBe(money(balance + 1.64))
 
   // 余额流水备注写明扣费公式
   const txRes = await api.get(`${API_URL}/users/quota/transactions`, { headers: { Authorization: `Bearer ${userToken}` } })
