@@ -67,6 +67,8 @@ CREATE TABLE `invoice` (
     `tax_number` VARCHAR(100) DEFAULT NULL COMMENT '税号',
     `specification` VARCHAR(100) DEFAULT NULL COMMENT '规格型号（选填）',
     `unit` VARCHAR(20) DEFAULT NULL COMMENT '单位（选填）',
+    `quantity` INT DEFAULT NULL COMMENT '数量（选填，正整数 >= 1）',
+    `unit_price` DECIMAL(12, 2) DEFAULT NULL COMMENT '单价（选填，最多2位小数，>= 0.01）',
     `amount` DECIMAL(12, 2) NOT NULL COMMENT '开票金额',
     `invoice_type` VARCHAR(100) NOT NULL DEFAULT '技术服务费' COMMENT '开票类型',
     `invoice_category` VARCHAR(20) NOT NULL DEFAULT 'NORMAL' COMMENT '发票票种：NORMAL-增值税普通发票，VAT_SPECIAL-增值税专用发票',

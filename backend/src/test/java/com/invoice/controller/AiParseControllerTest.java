@@ -2,6 +2,7 @@ package com.invoice.controller;
 
 import com.invoice.dto.AiParseRequest;
 import com.invoice.dto.AiParseResponse;
+import com.invoice.dto.AiVerifyRequest;
 import com.invoice.dto.ApiResponse;
 import com.invoice.exception.BusinessException;
 import com.invoice.security.JwtUserPrincipal;
@@ -14,6 +15,7 @@ import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -87,17 +89,20 @@ class AiParseControllerTest {
     @Test
     void verifiesInvoiceDataSuccessfully() {
         AiParseService mockService = mock(AiParseService.class);
-        when(mockService.verify(
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any()))
+        when(mockService.verify(any(AiVerifyRequest.class)))
                 .thenReturn(new AiParseResponse(
                         "北京科技有限公司（核查）",
                         "91110108MA01TEST99",
+                        "标准版",
+                        "套",
+                        2,
+                        new BigDecimal("617.25"),
                         new BigDecimal("1234.50"),
                         "技术服务费",
+                        "VAT_SPECIAL",
+                        "DEFAULT",
+                        "6%",
+                        "项目一",
                         "HIGH",
                         null
                 ));
@@ -105,16 +110,52 @@ class AiParseControllerTest {
         AiParseController controller = new AiParseController(mockService, new RateLimitService());
         JwtUserPrincipal principal = new JwtUserPrincipal(1L, "testuser", "USER", 0L);
 
-        com.invoice.dto.AiVerifyRequest request = new com.invoice.dto.AiVerifyRequest();
-        request.setText("发票抬头：北京科技有限公司，税号：91110108MA01TEST99，开票金额：1234.50元");
+        AiVerifyRequest request = new AiVerifyRequest();
+        request.setText("发票抬头：北京科技有限公司，税号：91110108MA01TEST99，规格：标准版，单位：套，数量：2，单价：617.25元，开票金额：1234.50元，专票，6%，备注：项目一");
         request.setCompanyName("北京科技有限公司");
         request.setTaxNumber("91110108MA01TEST99");
+        request.setSpecification("标准版");
+        request.setUnit("套");
+        request.setQuantity(2);
+        request.setUnitPrice(new BigDecimal("617.25"));
         request.setAmount(new BigDecimal("1234.50"));
         request.setInvoiceType("技术服务费");
+        request.setInvoiceCategory("VAT_SPECIAL");
+        request.setSellerCompany("DEFAULT");
+        request.setTaxRate("6%");
+        request.setRemark("项目一");
 
         ApiResponse<AiParseResponse> response = controller.verifyInvoice(request, principal);
         assertThat(response.getCode()).isEqualTo(200);
         assertThat(response.getData().getCompanyName()).isEqualTo("北京科技有限公司（核查）");
-        assertThat(response.getData().getInvoiceType()).isEqualTo("技术服务费");
+        assertThat(response.getData().getSpecification()).isEqualTo("标准版");
+        assertThat(response.getData().getUnit()).isEqualTo("套");
+        assertThat(response.getData().getQuantity()).isEqualTo(2);
+        assertThat(response.getData().getUnitPrice()).isEqualByComparingTo("617.25");
+        assertThat(response.getData().getInvoiceCategory()).isEqualTo("VAT_SPECIAL");
+        assertThat(response.getData().getSellerCompany()).isEqualTo("DEFAULT");
+        assertThat(response.getData().getTaxRate()).isEqualTo("6%");
+        assertThat(response.getData().getRemark()).isEqualTo("项目一");
+    }
+
+    @Test
+    void stubVerifyPassesThroughExtendedFields() {
+        AiParseController controller = new AiParseController(new StubAiParseService(), new RateLimitService());
+        JwtUserPrincipal principal = new JwtUserPrincipal(2L, "testuser2", "USER", 0L);
+
+        AiVerifyRequest request = new AiVerifyRequest();
+        request.setText("测试原文");
+        request.setCompanyName("某公司");
+        request.setQuantity(3);
+        request.setUnitPrice(new BigDecimal("100.00"));
+        request.setAmount(new BigDecimal("300.00"));
+        request.setTaxRate("6%");
+        request.setRemark("测试备注");
+
+        ApiResponse<AiParseResponse> response = controller.verifyInvoice(request, principal);
+        assertThat(response.getData().getQuantity()).isEqualTo(3);
+        assertThat(response.getData().getUnitPrice()).isEqualByComparingTo("100.00");
+        assertThat(response.getData().getTaxRate()).isEqualTo("6%");
+        assertThat(response.getData().getRemark()).isEqualTo("测试备注");
     }
 }

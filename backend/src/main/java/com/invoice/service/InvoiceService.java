@@ -76,6 +76,7 @@ public class InvoiceService {
     private static final Pattern DECIMAL_AMOUNT_PATTERN = Pattern.compile("^\\d+(?:\\.\\d{1,2})?$");
     private static final Pattern TAX_RATE_NUMBER_PATTERN = Pattern.compile("^\\d{1,3}(?:\\.\\d{1,4})?$");
     private static final BigDecimal MIN_INVOICE_AMOUNT = new BigDecimal("0.01");
+    private static final BigDecimal MAX_INVOICE_AMOUNT = new BigDecimal("9999999999.99");
     private static final int MAX_SPECIFICATION_LENGTH = 100;
     private static final int MAX_UNIT_LENGTH = 20;
     public static final String FIXED_INVOICE_TYPE = "技术服务费";
@@ -257,6 +258,16 @@ public class InvoiceService {
                                          String companyName, String taxNumber, BigDecimal amount,
                                          String invoiceType, String invoiceCategory, String sellerCompany, String remark,
                                          String specification, String unit, String taxRate) {
+        return createInvoice(operatorUserId, operatorRole, idempotencyKey, companyName, taxNumber, amount,
+                invoiceType, invoiceCategory, sellerCompany, remark, specification, unit, taxRate, null, null);
+    }
+
+    @Transactional
+    public InvoiceResponse createInvoice(Long operatorUserId, String operatorRole, String idempotencyKey,
+                                         String companyName, String taxNumber, BigDecimal amount,
+                                         String invoiceType, String invoiceCategory, String sellerCompany, String remark,
+                                         String specification, String unit, String taxRate,
+                                         Integer quantity, BigDecimal unitPrice) {
         Long effectiveUserId = resolveEffectiveUserId(operatorUserId, operatorRole);
         boolean isAdmin = "ADMIN".equals(operatorRole);
 
@@ -270,8 +281,10 @@ public class InvoiceService {
         String normalizedTaxRate = normalizeTaxRate(taxRate);
         validateSingleInvoice(normalizedCompanyName, normalizedTaxNumber, amount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany);
         validateSpecificationAndUnit(normalizedSpecification, normalizedUnit);
+        validatePricingPairAndAmountOrThrow(quantity, unitPrice, amount);
         validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany, normalizedInvoiceCategory);
         BigDecimal normalizedAmount = normalizeAmount(amount);
+        BigDecimal normalizedUnitPrice = normalizeUnitPrice(unitPrice);
         BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate);
         BigDecimal feeRate = calculateFeeRate(normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate);
 
@@ -279,6 +292,7 @@ public class InvoiceService {
         if (existing != null) {
             return validateRepeatedRequest(
                     existing, normalizedCompanyName, normalizedTaxNumber, normalizedSpecification, normalizedUnit,
+                    quantity, normalizedUnitPrice,
                     normalizedAmount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany,
                     normalizedTaxRate);
         }
@@ -288,6 +302,8 @@ public class InvoiceService {
         invoice.setTaxNumber(normalizedTaxNumber);
         invoice.setSpecification(normalizedSpecification);
         invoice.setUnit(normalizedUnit);
+        invoice.setQuantity(quantity);
+        invoice.setUnitPrice(normalizedUnitPrice);
         invoice.setAmount(normalizedAmount);
         invoice.setInvoiceType(normalizedInvoiceType);
         invoice.setInvoiceCategory(normalizedInvoiceCategory);
@@ -324,6 +340,7 @@ public class InvoiceService {
             }
             return validateRepeatedRequest(
                     concurrentlyCreated, normalizedCompanyName, normalizedTaxNumber, normalizedSpecification, normalizedUnit,
+                    quantity, normalizedUnitPrice,
                     normalizedAmount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany,
                     normalizedTaxRate);
         }
@@ -373,6 +390,17 @@ public class InvoiceService {
             String companyName, String taxNumber, BigDecimal amount,
             String invoiceType, String invoiceCategory, String sellerCompany, String remark,
             String specification, String unit, String taxRate) {
+        return createOpenInvoice(userId, outTradeNo, idempotencyKey, companyName, taxNumber, amount,
+                invoiceType, invoiceCategory, sellerCompany, remark, specification, unit, taxRate, null, null);
+    }
+
+    @Transactional
+    public com.invoice.dto.OpenInvoiceResponse createOpenInvoice(
+            Long userId, String outTradeNo, String idempotencyKey,
+            String companyName, String taxNumber, BigDecimal amount,
+            String invoiceType, String invoiceCategory, String sellerCompany, String remark,
+            String specification, String unit, String taxRate,
+            Integer quantity, BigDecimal unitPrice) {
         String normalizedOutTradeNo = (outTradeNo != null && !outTradeNo.isBlank()) ? outTradeNo.trim() : null;
         String normalizedCompanyName = normalizeCompanyName(companyName);
         String normalizedTaxNumber = normalizeTaxNumber(taxNumber);
@@ -384,8 +412,10 @@ public class InvoiceService {
         String normalizedTaxRate = normalizeTaxRate(taxRate);
         validateSingleInvoice(normalizedCompanyName, normalizedTaxNumber, amount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany);
         validateSpecificationAndUnit(normalizedSpecification, normalizedUnit);
+        validatePricingPairAndAmountOrThrow(quantity, unitPrice, amount);
         validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany, normalizedInvoiceCategory);
         BigDecimal normalizedAmount = normalizeAmount(amount);
+        BigDecimal normalizedUnitPrice = normalizeUnitPrice(unitPrice);
         BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate);
         BigDecimal feeRate = calculateFeeRate(normalizedInvoiceCategory, normalizedSellerCompany, normalizedTaxRate);
 
@@ -395,6 +425,7 @@ public class InvoiceService {
             if (existingByOutTradeNo != null) {
                 validateRepeatedRequest(
                         existingByOutTradeNo, normalizedCompanyName, normalizedTaxNumber, normalizedSpecification, normalizedUnit,
+                        quantity, normalizedUnitPrice,
                         normalizedAmount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany,
                         normalizedTaxRate);
                 return com.invoice.dto.OpenInvoiceResponse.from(existingByOutTradeNo, uploadRoot);
@@ -410,6 +441,7 @@ public class InvoiceService {
         if (existingByKey != null) {
             validateRepeatedRequest(
                     existingByKey, normalizedCompanyName, normalizedTaxNumber, normalizedSpecification, normalizedUnit,
+                    quantity, normalizedUnitPrice,
                     normalizedAmount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany,
                     normalizedTaxRate);
             return com.invoice.dto.OpenInvoiceResponse.from(existingByKey, uploadRoot);
@@ -420,6 +452,8 @@ public class InvoiceService {
         invoice.setTaxNumber(normalizedTaxNumber);
         invoice.setSpecification(normalizedSpecification);
         invoice.setUnit(normalizedUnit);
+        invoice.setQuantity(quantity);
+        invoice.setUnitPrice(normalizedUnitPrice);
         invoice.setAmount(normalizedAmount);
         invoice.setInvoiceType(normalizedInvoiceType);
         invoice.setInvoiceCategory(normalizedInvoiceCategory);
@@ -566,6 +600,64 @@ public class InvoiceService {
         }
     }
 
+    private String validateQuantity(Integer quantity) {
+        if (quantity != null && quantity < 1) {
+            return "数量必须为大于等于 1 的整数";
+        }
+        return null;
+    }
+
+    private String validateUnitPrice(BigDecimal unitPrice) {
+        if (unitPrice == null) {
+            return null;
+        }
+        if (unitPrice.compareTo(MIN_INVOICE_AMOUNT) < 0) {
+            return "单价必须大于等于 0.01";
+        }
+        if (unitPrice.scale() > 2) {
+            return "单价最多 2 位小数";
+        }
+        if (Math.max(0, unitPrice.precision() - unitPrice.scale()) > 10) {
+            return "单价最多 10 位整数";
+        }
+        return null;
+    }
+
+    private String validatePricingPairAndAmount(Integer quantity, BigDecimal unitPrice, BigDecimal amount) {
+        String validationMessage = validateQuantity(quantity);
+        if (validationMessage == null) {
+            validationMessage = validateUnitPrice(unitPrice);
+        }
+        if (validationMessage != null) {
+            return validationMessage;
+        }
+        if ((quantity == null) != (unitPrice == null)) {
+            return quantity == null ? "填写单价时数量不能为空" : "填写数量时单价不能为空";
+        }
+        if (quantity != null && unitPrice != null && amount != null) {
+            BigDecimal expectedAmount = unitPrice.multiply(BigDecimal.valueOf(quantity))
+                    .setScale(2, RoundingMode.UNNECESSARY);
+            if (expectedAmount.compareTo(MAX_INVOICE_AMOUNT) > 0) {
+                return "单价乘以数量不能超过 9999999999.99";
+            }
+            if (amount.compareTo(expectedAmount) != 0) {
+                return "开票金额必须等于单价 × 数量（¥" + expectedAmount.toPlainString() + "）";
+            }
+        }
+        return null;
+    }
+
+    private void validatePricingPairAndAmountOrThrow(Integer quantity, BigDecimal unitPrice, BigDecimal amount) {
+        String validationMessage = validatePricingPairAndAmount(quantity, unitPrice, amount);
+        if (validationMessage != null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, 40003, validationMessage);
+        }
+    }
+
+    private BigDecimal normalizeUnitPrice(BigDecimal unitPrice) {
+        return unitPrice == null ? null : unitPrice.setScale(2, RoundingMode.UNNECESSARY);
+    }
+
     /**
      * 标准化开票类型：去除首尾空白
      */
@@ -653,6 +745,10 @@ public class InvoiceService {
      * 无法识别的值原样（大写）返回，由校验环节报错
      */
     public String normalizeTaxRate(String taxRate) {
+        return normalizeTaxRateValue(taxRate);
+    }
+
+    public static String normalizeTaxRateValue(String taxRate) {
         if (taxRate == null || taxRate.isBlank()) {
             return DEFAULT_TAX_RATE;
         }
@@ -683,6 +779,10 @@ public class InvoiceService {
      * 校验税率取值本身，返回错误信息或 null
      */
     public String validateTaxRate(String taxRate) {
+        return validateTaxRateValue(taxRate);
+    }
+
+    public static String validateTaxRateValue(String taxRate) {
         if (taxRate == null || !ALLOWED_TAX_RATES.contains(taxRate)) {
             return "税率不支持，仅支持 EXEMPT（免税）或 1%~13% 的整数税率";
         }
@@ -693,7 +793,11 @@ public class InvoiceService {
      * 校验税率与「出票主体 + 发票票种」的组合，返回错误信息或 null。专票不支持免税，必须选择税率。
      */
     public String validateTaxRate(String taxRate, String sellerCompany, String invoiceCategory) {
-        String validationMessage = validateTaxRate(taxRate);
+        return validateTaxRateValue(taxRate, sellerCompany, invoiceCategory);
+    }
+
+    public static String validateTaxRateValue(String taxRate, String sellerCompany, String invoiceCategory) {
+        String validationMessage = validateTaxRateValue(taxRate);
         if (validationMessage != null) {
             return validationMessage;
         }
@@ -930,6 +1034,8 @@ public class InvoiceService {
             invoice.setTaxNumber(item.taxNumber());
             invoice.setSpecification(item.specification());
             invoice.setUnit(item.unit());
+            invoice.setQuantity(item.quantity());
+            invoice.setUnitPrice(item.unitPrice());
             invoice.setAmount(item.amount());
             invoice.setInvoiceType(item.invoiceType());
             invoice.setInvoiceCategory(item.invoiceCategory());
@@ -1042,6 +1148,52 @@ public class InvoiceService {
                 addBatchError(errors, rowNumber, "unit", unitError);
             }
 
+            String quantityValue = item == null || item.getQuantity() == null
+                    ? "" : item.getQuantity().trim();
+            Integer quantity = null;
+            String quantityError = null;
+            if (!quantityValue.isEmpty()) {
+                if (!quantityValue.matches("^[1-9]\\d*$")) {
+                    quantityError = "数量必须为大于等于 1 的整数";
+                } else {
+                    try {
+                        quantity = Integer.valueOf(quantityValue);
+                    } catch (NumberFormatException ex) {
+                        quantityError = "数量超出有效整数范围";
+                    }
+                }
+            }
+            if (quantityError != null) {
+                addBatchError(errors, rowNumber, "quantity", quantityError);
+            }
+
+            String unitPriceValue = item == null || item.getUnitPrice() == null
+                    ? "" : item.getUnitPrice().trim();
+            BigDecimal unitPrice = null;
+            BigDecimal normalizedUnitPrice = null;
+            String unitPriceError = null;
+            if (!unitPriceValue.isEmpty()) {
+                if (!DECIMAL_AMOUNT_PATTERN.matcher(unitPriceValue).matches()) {
+                    unitPriceError = "单价格式不正确，应为最多 10 位整数和 2 位小数";
+                } else {
+                    unitPrice = new BigDecimal(unitPriceValue);
+                    unitPriceError = validateUnitPrice(unitPrice);
+                }
+            }
+            if (unitPriceError != null) {
+                addBatchError(errors, rowNumber, "unitPrice", unitPriceError);
+            } else {
+                normalizedUnitPrice = normalizeUnitPrice(unitPrice);
+            }
+
+            if (quantityError == null && unitPriceError == null && (quantity == null) != (normalizedUnitPrice == null)) {
+                if (quantity == null) {
+                    addBatchError(errors, rowNumber, "quantity", "填写单价时数量不能为空");
+                } else {
+                    addBatchError(errors, rowNumber, "unitPrice", "填写数量时单价不能为空");
+                }
+            }
+
             String amountValue = item == null || item.getAmount() == null
                     ? "" : item.getAmount().trim();
             BigDecimal amount = null;
@@ -1059,6 +1211,12 @@ public class InvoiceService {
                 addBatchError(errors, rowNumber, "amount", amountError);
             } else {
                 normalizedAmount = normalizeAmount(amount);
+                if (quantityError == null && unitPriceError == null && quantity != null && normalizedUnitPrice != null) {
+                    String pairError = validatePricingPairAndAmount(quantity, normalizedUnitPrice, normalizedAmount);
+                    if (pairError != null) {
+                        addBatchError(errors, rowNumber, "amount", pairError);
+                    }
+                }
             }
 
             String invoiceType = normalizeInvoiceType(
@@ -1098,6 +1256,8 @@ public class InvoiceService {
                 if (!duplicateInvoiceRequest) {
                     String fingerprint = companyName + '\u0000' + (taxNumber == null ? "" : taxNumber) + '\u0000'
                             + (specification == null ? "" : specification) + '\u0000' + (unit == null ? "" : unit) + '\u0000'
+                            + (quantity == null ? "" : quantity) + '\u0000'
+                            + (normalizedUnitPrice == null ? "" : normalizedUnitPrice.toPlainString()) + '\u0000'
                             + normalizedAmount.toPlainString() + '\u0000' + invoiceType + '\u0000' + invoiceCategory + '\u0000' + sellerCompany
                             + '\u0000' + taxRate;
                     if (!rowFingerprints.add(fingerprint)) {
@@ -1107,7 +1267,8 @@ public class InvoiceService {
                 BigDecimal feeRate = calculateFeeRate(invoiceCategory, sellerCompany, taxRate);
                 BigDecimal deductAmount = calculateDeductAmount(normalizedAmount, invoiceCategory, sellerCompany, taxRate);
                 normalizedItems.add(new NormalizedBatchItem(
-                        rowNumber, companyName, taxNumber, specification, unit, normalizedAmount, invoiceType, invoiceCategory, sellerCompany, taxRate, feeRate, deductAmount, remark));
+                        rowNumber, companyName, taxNumber, specification, unit, quantity, normalizedUnitPrice,
+                        normalizedAmount, invoiceType, invoiceCategory, sellerCompany, taxRate, feeRate, deductAmount, remark));
             }
         }
 
@@ -1208,6 +1369,11 @@ public class InvoiceService {
                     updateDigest(digest, item.specification());
                     updateDigest(digest, item.unit());
                 }
+                // 仅在填写了数量/单价时参与哈希，保证未填写的历史批次幂等重放哈希保持不变
+                if (item.quantity() != null || item.unitPrice() != null) {
+                    updateDigest(digest, item.quantity() == null ? null : Integer.toString(item.quantity()));
+                    updateDigest(digest, item.unitPrice() == null ? null : item.unitPrice().toPlainString());
+                }
                 updateDigest(digest, item.amount().toPlainString());
                 updateDigest(digest, item.invoiceType());
                 updateDigest(digest, item.invoiceCategory());
@@ -1270,6 +1436,8 @@ public class InvoiceService {
             String taxNumber,
             String specification,
             String unit,
+            Integer quantity,
+            BigDecimal unitPrice,
             BigDecimal amount,
             String invoiceType,
             String invoiceCategory,
@@ -1358,6 +1526,20 @@ public class InvoiceService {
                                               BigDecimal amount, String invoiceType, String invoiceCategory,
                                               String sellerCompany, String remark, Long operatorId,
                                               String specification, String unit, String taxRate) {
+        return adminUpdateInvoice(invoiceId, companyName, taxNumber, amount, invoiceType, invoiceCategory,
+                sellerCompany, remark, operatorId, specification, unit, taxRate, null, null, null);
+    }
+
+    /**
+     * 管理员修改发票申请信息。specification / unit / taxRate / quantity / unitPrice 为 null 表示保持原值；
+     * specification / unit 传空白字符串表示清空；clearQuantityAndUnitPrice 为 true 时清空数量与单价。
+     */
+    @Transactional
+    public InvoiceResponse adminUpdateInvoice(Long invoiceId, String companyName, String taxNumber,
+                                              BigDecimal amount, String invoiceType, String invoiceCategory,
+                                              String sellerCompany, String remark, Long operatorId,
+                                              String specification, String unit, String taxRate,
+                                              Integer quantity, BigDecimal unitPrice, Boolean clearQuantityAndUnitPrice) {
         String normalizedCompanyName = normalizeCompanyName(companyName);
         String normalizedTaxNumber = normalizeTaxNumber(taxNumber);
         String normalizedInvoiceType = normalizeInvoiceType(invoiceType);
@@ -1371,6 +1553,9 @@ public class InvoiceService {
         String normalizedSpecification = specification != null
                 ? normalizeOptionalText(specification) : invoice.getSpecification();
         String normalizedUnit = unit != null ? normalizeOptionalText(unit) : invoice.getUnit();
+        boolean clearPricingPair = Boolean.TRUE.equals(clearQuantityAndUnitPrice);
+        Integer resolvedQuantity = clearPricingPair ? null : (quantity != null ? quantity : invoice.getQuantity());
+        BigDecimal resolvedUnitPrice = clearPricingPair ? null : (unitPrice != null ? unitPrice : invoice.getUnitPrice());
         String existingTaxRate = invoice.getTaxRate() != null ? invoice.getTaxRate() : DEFAULT_TAX_RATE;
         // 未传税率时保持原值；原税率在新的「主体 + 票种」下不可选时：普票回落为免税，专票保留原值由校验提示必须选择税率
         String normalizedTaxRate = taxRate != null
@@ -1380,6 +1565,8 @@ public class InvoiceService {
                         ? DEFAULT_TAX_RATE : existingTaxRate);
         validateSingleInvoice(normalizedCompanyName, normalizedTaxNumber, amount, normalizedInvoiceType, normalizedInvoiceCategory, normalizedSellerCompany);
         validateSpecificationAndUnit(normalizedSpecification, normalizedUnit);
+        validatePricingPairAndAmountOrThrow(resolvedQuantity, resolvedUnitPrice, amount);
+        BigDecimal normalizedUnitPrice = normalizeUnitPrice(resolvedUnitPrice);
         validateTaxRateOrThrow(normalizedTaxRate, normalizedSellerCompany, normalizedInvoiceCategory);
         BigDecimal normalizedAmount = normalizeAmount(amount);
 
@@ -1416,7 +1603,8 @@ public class InvoiceService {
         List<String> changes = describeAdminChanges(invoice, normalizedCompanyName, normalizedTaxNumber,
                 normalizedAmount, normalizedInvoiceType, existingCategory, normalizedInvoiceCategory,
                 existingSeller, normalizedSellerCompany, existingTaxRate, normalizedTaxRate,
-                normalizedSpecification, normalizedUnit, remark == null ? null : remark.trim());
+                normalizedSpecification, normalizedUnit, resolvedQuantity, normalizedUnitPrice,
+                remark == null ? null : remark.trim());
         UserQuotaTransaction adjustTx = null;
         BigDecimal quotaDiff = BigDecimal.ZERO;
         if (oldDeductAmount.compareTo(newDeductAmount) != 0) {
@@ -1436,6 +1624,8 @@ public class InvoiceService {
                 .set(Invoice::getTaxNumber, normalizedTaxNumber)
                 .set(Invoice::getSpecification, normalizedSpecification)
                 .set(Invoice::getUnit, normalizedUnit)
+                .set(Invoice::getQuantity, resolvedQuantity)
+                .set(Invoice::getUnitPrice, normalizedUnitPrice)
                 .set(Invoice::getAmount, normalizedAmount)
                 .set(Invoice::getInvoiceType, normalizedInvoiceType)
                 .set(Invoice::getInvoiceCategory, normalizedInvoiceCategory)
@@ -2344,16 +2534,21 @@ public class InvoiceService {
 
     private InvoiceResponse validateRepeatedRequest(Invoice existing, String companyName,
                                                     String taxNumber, String specification, String unit,
+                                                    Integer quantity, BigDecimal unitPrice,
                                                     BigDecimal amount,
                                                     String invoiceType, String invoiceCategory, String sellerCompany,
                                                     String taxRate) {
         String existingCategory = existing.getInvoiceCategory() != null ? existing.getInvoiceCategory() : "NORMAL";
         String existingSeller = existing.getSellerCompany() != null ? existing.getSellerCompany() : "DEFAULT";
         String existingTaxRate = existing.getTaxRate() != null ? existing.getTaxRate() : DEFAULT_TAX_RATE;
+        boolean sameUnitPrice = (existing.getUnitPrice() == null && unitPrice == null)
+                || (existing.getUnitPrice() != null && unitPrice != null && existing.getUnitPrice().compareTo(unitPrice) == 0);
         boolean samePayload = Objects.equals(existing.getCompanyName(), companyName)
                 && Objects.equals(existing.getTaxNumber(), taxNumber)
                 && Objects.equals(existing.getSpecification(), specification)
                 && Objects.equals(existing.getUnit(), unit)
+                && Objects.equals(existing.getQuantity(), quantity)
+                && sameUnitPrice
                 && existing.getAmount().compareTo(amount) == 0
                 && Objects.equals(existing.getInvoiceType(), invoiceType)
                 && Objects.equals(existingCategory, invoiceCategory)
@@ -2587,7 +2782,8 @@ public class InvoiceService {
     private List<String> describeAdminChanges(Invoice before, String companyName, String taxNumber, BigDecimal amount,
                                               String invoiceType, String oldCategory, String newCategory,
                                               String oldSeller, String newSeller, String oldTaxRate, String newTaxRate,
-                                              String specification, String unit, String remark) {
+                                              String specification, String unit, Integer quantity, BigDecimal unitPrice,
+                                              String remark) {
         List<String> changes = new ArrayList<>();
         addChange(changes, "公司名称", before.getCompanyName(), companyName);
         addChange(changes, "税号", before.getTaxNumber(), taxNumber);
@@ -2600,6 +2796,9 @@ public class InvoiceService {
         addChange(changes, "税率", taxRateLabel(oldTaxRate), taxRateLabel(newTaxRate));
         addChange(changes, "规格型号", before.getSpecification(), specification);
         addChange(changes, "单位", before.getUnit(), unit);
+        addChange(changes, "数量", before.getQuantity() == null ? null : Integer.toString(before.getQuantity()),
+                quantity == null ? null : Integer.toString(quantity));
+        addChange(changes, "单价", plain(before.getUnitPrice()), plain(unitPrice));
         String oldRemark = before.getRemark() == null || before.getRemark().isBlank() ? null : before.getRemark().trim();
         String newRemark = remark == null || remark.isBlank() ? null : remark;
         if (!Objects.equals(oldRemark, newRemark)) {

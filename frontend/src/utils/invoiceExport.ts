@@ -70,6 +70,8 @@ export const INVOICE_EXPORT_FIELDS: ReadonlyArray<InvoiceExportField> = [
   { key: 'taxNumber', label: '税号', defaultChecked: true, width: 24, value: (i) => i.taxNumber || '' },
   { key: 'specification', label: '规格型号', width: 16, value: (i) => i.specification || '' },
   { key: 'unit', label: '单位', width: 8, value: (i) => i.unit || '' },
+  { key: 'quantity', label: '数量', width: 8, value: (i) => (i.quantity != null ? String(i.quantity) : '') },
+  { key: 'unitPrice', label: '单价', numeric: true, width: 12, value: (i) => toAmount(i.unitPrice) },
   { key: 'taxRate', label: '税率', width: 8, value: (i) => formatTaxRate(i.taxRate) },
   { key: 'amount', label: '开票金额', defaultChecked: true, numeric: true, width: 14, value: (i) => toAmount(i.amount) },
   { key: 'deductedQuota', label: '扣除金额', numeric: true, width: 14, value: (i) => toAmount(i.deductedQuota) },

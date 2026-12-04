@@ -34,6 +34,16 @@ public class Invoice {
      * 单位（选填）
      */
     private String unit;
+
+    /**
+     * 数量（选填，正整数 >= 1）
+     */
+    private Integer quantity;
+
+    /**
+     * 单价（选填，最多 2 位小数，>= 0.01）
+     */
+    private BigDecimal unitPrice;
     
     /**
      * 开票金额

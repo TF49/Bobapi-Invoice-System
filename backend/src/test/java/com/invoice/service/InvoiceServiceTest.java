@@ -1902,4 +1902,124 @@ class InvoiceServiceTest {
 
         verify(userQuotaService, never()).adjustQuotaForInvoiceAmountChange(any(), any(), any(), any());
     }
+
+    @Test
+    void createInvoice_acceptsPairedQuantityAndUnitPriceMatchingAmount() {
+        when(invoiceMapper.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            Invoice inv = invocation.getArgument(0);
+            inv.setId(501L);
+            return 1;
+        }).when(invoiceMapper).insert(any(Invoice.class));
+
+        InvoiceResponse response = service.createInvoice(
+                8L, "USER", "qty-price-idem-0001",
+                "北京科技公司", "91110000MA00000001",
+                new BigDecimal("300.00"),
+                "技术服务费", "NORMAL", "DEFAULT", "备注",
+                "标准版", "项", "EXEMPT",
+                3, new BigDecimal("100.00")
+        );
+
+        assertThat(response.quantity()).isEqualTo(3);
+        assertThat(response.unitPrice()).isEqualByComparingTo("100.00");
+        assertThat(response.amount()).isEqualByComparingTo("300.00");
+    }
+
+    @Test
+    void createInvoice_rejectsHalfPairedOrMismatchedQuantityAndUnitPrice() {
+        assertThatThrownBy(() -> service.createInvoice(
+                8L, "USER", "qty-only-idem-0001",
+                "北京科技公司", "91110000MA00000001",
+                new BigDecimal("300.00"),
+                "技术服务费", "NORMAL", "DEFAULT", null,
+                null, null, "EXEMPT",
+                3, null
+        ))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("填写数量时单价不能为空");
+
+        assertThatThrownBy(() -> service.createInvoice(
+                8L, "USER", "price-only-idem-0001",
+                "北京科技公司", "91110000MA00000001",
+                new BigDecimal("300.00"),
+                "技术服务费", "NORMAL", "DEFAULT", null,
+                null, null, "EXEMPT",
+                null, new BigDecimal("100.00")
+        ))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("填写单价时数量不能为空");
+
+        assertThatThrownBy(() -> service.createInvoice(
+                8L, "USER", "mismatch-idem-0001",
+                "北京科技公司", "91110000MA00000001",
+                new BigDecimal("300.00"),
+                "技术服务费", "NORMAL", "DEFAULT", null,
+                null, null, "EXEMPT",
+                2, new BigDecimal("100.00")
+        ))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("开票金额必须等于单价 × 数量");
+    }
+
+    @Test
+    void createInvoicesBatch_validatesAndPersistsQuantityAndUnitPrice() {
+        when(invoiceBatchMapper.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            InvoiceBatch b = invocation.getArgument(0);
+            b.setId(99L);
+            return 1;
+        }).when(invoiceBatchMapper).insert(any(InvoiceBatch.class));
+        when(invoiceMapper.insertBatch(anyList())).thenReturn(1);
+        when(invoiceMapper.selectByBatchId(99L)).thenReturn(List.of(invoice(701L, 8L, "PENDING")));
+
+        BatchInvoiceItemRequest validItem = new BatchInvoiceItemRequest();
+        validItem.setRowNumber(1);
+        validItem.setCompanyName("批量公司");
+        validItem.setQuantity("4");
+        validItem.setUnitPrice("25.50");
+        validItem.setAmount("102.00");
+        validItem.setInvoiceType("技术服务费");
+
+        service.createInvoicesBatch(8L, "batch-qty-ok-0001", List.of(validItem));
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<Invoice>> captor = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(invoiceMapper).insertBatch(captor.capture());
+        assertThat(captor.getValue().get(0).getQuantity()).isEqualTo(4);
+        assertThat(captor.getValue().get(0).getUnitPrice()).isEqualByComparingTo("25.50");
+
+        BatchInvoiceItemRequest badItem = new BatchInvoiceItemRequest();
+        badItem.setRowNumber(1);
+        badItem.setCompanyName("批量公司");
+        badItem.setQuantity("4");
+        badItem.setUnitPrice("25.00");
+        badItem.setAmount("102.00");
+        badItem.setInvoiceType("技术服务费");
+
+        assertThatThrownBy(() -> service.createInvoicesBatch(8L, "batch-qty-bad-0001", List.of(badItem)))
+                .isInstanceOf(BatchValidationException.class);
+    }
+
+    @Test
+    void adminUpdateInvoice_updatesAndClearsQuantityAndUnitPrice() {
+        Invoice existing = invoice(601L, 8L, "PENDING");
+        existing.setQuantity(2);
+        existing.setUnitPrice(new BigDecimal("50.00"));
+        existing.setAmount(new BigDecimal("100.00"));
+        existing.setDeductedQuota(new BigDecimal("3.00"));
+        existing.setFeeRate(new BigDecimal("0.0300"));
+        existing.setTaxRate("EXEMPT");
+        when(invoiceMapper.selectById(601L)).thenReturn(existing);
+        when(invoiceMapper.update(isNull(), any())).thenReturn(1);
+
+        InvoiceResponse cleared = service.adminUpdateInvoice(
+                601L, "示例公司", "91110000MA00000001",
+                new BigDecimal("150.00"), "技术服务费", "NORMAL", "DEFAULT",
+                null, 1L, "", "", "EXEMPT",
+                null, null, true
+        );
+        assertThat(cleared).isNotNull();
+        verify(invoiceMapper).update(isNull(), any());
+    }
 }

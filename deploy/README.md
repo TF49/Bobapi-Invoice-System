@@ -40,7 +40,14 @@ docker compose up -d
 > 若该子网与服务器已有网段冲突，修改 compose 中的 `subnet`、`gateway`、frontend 的 `ipv4_address`，
 > 并把 `.env` 中的 `TRUSTED_PROXIES` 改成新的前端 IP 和网关 IP。
 
-> **本版本（2026-12-01，科技公司专票税率收窄）**：科技公司专票可选税率由 1%~13% 收窄为仅 **1%、3%**（扣除费率分别为 6%、8%），
+> **本版本（2026-12-04，数量/单价支持 + AI 全字段识别 + 接口补齐）**——含数据库迁移 V40（仅新增两个可空列，建议照常先备份）：
+> `docker exec invoice-mysql mysqldump -uroot -p<密码> invoice_system > backup-$(date +%F).sql`
+> 1. 开票表单、管理员编辑、Excel 导入/导出及 OpenAPI 全链路新增成对选填字段 **`quantity`（数量，正整数 ≥ 1）** 与 **`unitPrice`（单价，最多 2 位小数 ≥ 0.01）**：均留空时手填金额；填任一项时另一项必填，金额自动计算并严格校验 `amount == unitPrice × quantity`。原有表示发票张数的表单项文案更名为「开票张数」。
+> 2. AI 智能识别（提取 + 二次核查）扩展支持 `specification`（规格型号）、`unit`（单位）、`quantity`（数量）、`unitPrice`（单价）、`invoiceCategory`（普票/专票）、`sellerCompany`（普通/科技主体）、`taxRate`（税率，遵循主体+票种可选范围）、`remark`（备注），`invoiceType` 仍遵循 8 类白名单。
+> 3. 后端启动时 Flyway 自动执行 V40：`invoice` 表新增可空列 `quantity`、`unit_price`，不改动已有历史数据。
+> 4. compose 文件新增透传 `AI_API_URL` 环境变量，并补齐 OpenAPI 批量接口 `/api/open/v1/invoices/batch` 的 512KB 请求体前置校验；替换两个镜像 tar 与 `docker-compose.yml` 后执行 `docker compose up -d` 即可（无需 `docker compose down`），部署后请到「接口文档」页上传最新 OPENAPI.md。
+
+> **上一版本（2026-12-01，科技公司专票税率收窄）**：科技公司专票可选税率由 1%~13% 收窄为仅 **1%、3%**（扣除费率分别为 6%、8%），
 > 其余组合不变。开放接口提交科技公司专票时传其他税率将返回 `40003`（「科技公司专票仅支持 1%、3%」），需通知对接方。
 > 已有发票记录不变；历史科技公司专票若税率不是 1%/3%，管理员编辑时需先重新选择税率。
 > 无数据库迁移、compose 文件无变化，只需替换两个镜像 tar 后 `docker compose up -d`；部署后请到「接口文档」页上传最新 OPENAPI.md。

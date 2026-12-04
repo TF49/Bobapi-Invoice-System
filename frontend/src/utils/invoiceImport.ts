@@ -19,6 +19,8 @@ export interface ParsedInvoiceRow {
   remark: string;          // 备注（可选）
   specification?: string;  // 规格型号（可选）
   unit?: string;           // 单位（可选）
+  quantity?: string;       // 数量（可选，正整数 >= 1；与单价成对填写）
+  unitPrice?: string;      // 单价（可选，最多 2 位小数 >= 0.01；与数量成对填写）
   taxRate?: string;        // 税率 / 是否免税（免税或 1%~13% 整数税率，普票默认免税；专票必填；可选范围按出票主体+票种限制）
   error?: string;          // 错误信息
 }
@@ -39,11 +41,21 @@ const HEADERS = {
   REMARK: '备注',
   SPECIFICATION: '规格型号',
   UNIT: '单位',
+  QUANTITY: '数量',
+  UNIT_PRICE: '单价',
   TAX_RATE: '税率'
 };
 
 // 第 5 列起的可选列：按表头名称识别，顺序任意，不可重复
-const OPTIONAL_HEADERS = [HEADERS.INVOICE_CATEGORY, HEADERS.REMARK, HEADERS.SPECIFICATION, HEADERS.UNIT, HEADERS.TAX_RATE];
+const OPTIONAL_HEADERS = [
+  HEADERS.INVOICE_CATEGORY,
+  HEADERS.REMARK,
+  HEADERS.SPECIFICATION,
+  HEADERS.UNIT,
+  HEADERS.QUANTITY,
+  HEADERS.UNIT_PRICE,
+  HEADERS.TAX_RATE
+];
 
 export const MAX_SPECIFICATION_LENGTH = 100;
 export const MAX_UNIT_LENGTH = 20;
@@ -260,6 +272,8 @@ function processSheetData(data: any[][]): ParseResult {
     const remark = optionalCell(HEADERS.REMARK);
     const specification = optionalCell(HEADERS.SPECIFICATION);
     const unit = optionalCell(HEADERS.UNIT);
+    const quantity = optionalCell(HEADERS.QUANTITY);
+    const unitPrice = optionalCell(HEADERS.UNIT_PRICE);
     const taxRate = optionalCell(HEADERS.TAX_RATE);
 
     rows.push({
@@ -272,6 +286,8 @@ function processSheetData(data: any[][]): ParseResult {
       remark,
       specification,
       unit,
+      quantity,
+      unitPrice,
       taxRate
     });
   }
@@ -324,6 +340,34 @@ export function validateRow(row: ParsedInvoiceRow): string | null {
     return `单位不能超过 ${MAX_UNIT_LENGTH} 个字符`;
   }
 
+  // 数量、单价校验（成对选填）
+  const rawQuantity = row.quantity?.trim() ?? '';
+  const rawUnitPrice = row.unitPrice?.trim() ?? '';
+  let parsedQuantity: number | null = null;
+  let normalizedUnitPrice: string | null = null;
+  if (rawQuantity) {
+    if (!/^[1-9]\d*$/.test(rawQuantity)) {
+      return '数量必须为大于等于 1 的整数';
+    }
+    const q = Number(rawQuantity);
+    if (!Number.isSafeInteger(q) || q > 2147483647) {
+      return '数量超出有效整数范围';
+    }
+    parsedQuantity = q;
+  }
+  if (rawUnitPrice) {
+    normalizedUnitPrice = normalizeAmount(rawUnitPrice);
+    if (!normalizedUnitPrice) {
+      return '单价格式不正确';
+    }
+    if (normalizedUnitPrice === '0.00') {
+      return '单价必须大于等于 0.01';
+    }
+  }
+  if ((parsedQuantity === null) !== (normalizedUnitPrice === null)) {
+    return parsedQuantity === null ? '填写单价时数量不能为空' : '填写数量时单价不能为空';
+  }
+
   // 金额校验
   if (!row.amount) {
     return '开票金额不能为空';
@@ -334,6 +378,20 @@ export function validateRow(row: ParsedInvoiceRow): string | null {
   }
   if (normalizedAmount === '0.00') {
     return '开票金额必须大于等于 0.01';
+  }
+
+  if (parsedQuantity !== null && normalizedUnitPrice !== null) {
+    const unitPriceCents = BigInt(normalizedUnitPrice.replace('.', ''));
+    const expectedCents = unitPriceCents * BigInt(parsedQuantity);
+    const amountCents = BigInt(normalizedAmount.replace('.', ''));
+    if (expectedCents > 999999999999n) {
+      return '单价乘以数量不能超过 9999999999.99';
+    }
+    if (expectedCents !== amountCents) {
+      const expectedStr = expectedCents.toString().padStart(3, '0');
+      const formattedExpected = `${expectedStr.slice(0, -2)}.${expectedStr.slice(-2)}`;
+      return `开票金额必须等于单价 × 数量（¥${formattedExpected}）`;
+    }
   }
 
   // 开票类型校验
@@ -420,7 +478,9 @@ export function findDuplicateRows(rows: ParsedInvoiceRow[]): number[] {
     const normalizedTaxNumber = row.taxNumber ? row.taxNumber.trim().toUpperCase() : '';
     const normalizedCategory = normalizeInvoiceCategory(row.invoiceCategory);
     const normalizedTaxRate = normalizeTaxRate(row.taxRate) ?? '';
-    const key = `${row.companyName.trim()}|${normalizedTaxNumber}|${row.specification?.trim() ?? ''}|${row.unit?.trim() ?? ''}|${normalizedAmount}|${row.invoiceType.trim()}|${normalizedCategory}|${normalizedTaxRate}`;
+    const normalizedQuantity = row.quantity?.trim() ?? '';
+    const normalizedUnitPrice = row.unitPrice?.trim() ? (normalizeAmount(row.unitPrice) || row.unitPrice.trim()) : '';
+    const key = `${row.companyName.trim()}|${normalizedTaxNumber}|${row.specification?.trim() ?? ''}|${row.unit?.trim() ?? ''}|${normalizedQuantity}|${normalizedUnitPrice}|${normalizedAmount}|${row.invoiceType.trim()}|${normalizedCategory}|${normalizedTaxRate}`;
     if (seen.has(key)) {
       duplicates.push(row.rowNumber);
     } else {
@@ -435,7 +495,7 @@ export function findDuplicateRows(rows: ParsedInvoiceRow[]): number[] {
  * 生成标准导入模板（CSV 格式）
  */
 export function generateTemplate(): string {
-  const headers = [HEADERS.COMPANY_NAME, HEADERS.TAX_NUMBER, HEADERS.AMOUNT, HEADERS.INVOICE_TYPE, HEADERS.INVOICE_CATEGORY, HEADERS.REMARK, HEADERS.SPECIFICATION, HEADERS.UNIT, HEADERS.TAX_RATE];
+  const headers = [HEADERS.COMPANY_NAME, HEADERS.TAX_NUMBER, HEADERS.AMOUNT, HEADERS.INVOICE_TYPE, HEADERS.INVOICE_CATEGORY, HEADERS.REMARK, HEADERS.SPECIFICATION, HEADERS.UNIT, HEADERS.QUANTITY, HEADERS.UNIT_PRICE, HEADERS.TAX_RATE];
   const sampleDataRow1 = [
     '示例公司A',
     '91500123456789012A',
@@ -445,6 +505,8 @@ export function generateTemplate(): string {
     '技术服务费普票申请示例',
     '标准版',
     '项',
+    '2',
+    '500.00',
     '免税'
   ];
   const sampleDataRow2 = [
@@ -454,6 +516,8 @@ export function generateTemplate(): string {
     'AI订阅服务费',
     '专票',
     'AI订阅服务费专票申请示例（专票必须填写税率，扣除费率 = 税率 + 加点）',
+    '',
+    '',
     '',
     '',
     '6%'
@@ -467,6 +531,8 @@ export function generateTemplate(): string {
     '计算服务费开票申请示例（普通公司普票可填免税或6%~13%；科技公司普票可填免税或1%~5%）',
     '',
     '次',
+    '',
+    '',
     '免税'
   ];
   const sampleDataRow4 = [
@@ -478,6 +544,8 @@ export function generateTemplate(): string {
     '研发和技术服务开票申请示例',
     '企业版',
     '套',
+    '',
+    '',
     '免税'
   ];
   const sampleDataRow5 = [
@@ -489,6 +557,8 @@ export function generateTemplate(): string {
     '信息系统服务开票申请示例',
     '',
     '项',
+    '',
+    '',
     '免税'
   ];
   const sampleDataRow6 = [
@@ -500,6 +570,8 @@ export function generateTemplate(): string {
     'AI算力开票申请示例',
     '',
     '项',
+    '',
+    '',
     '免税'
   ];
   const sampleDataRow7 = [
@@ -511,6 +583,8 @@ export function generateTemplate(): string {
     '网络技术服务开票申请示例',
     '',
     '项',
+    '',
+    '',
     '免税'
   ];
   const sampleDataRow8 = [
@@ -522,6 +596,8 @@ export function generateTemplate(): string {
     '资料打印服务费开票申请示例',
     '',
     '项',
+    '',
+    '',
     '免税'
   ];
 

@@ -87,12 +87,14 @@ public class InvoiceController {
                         principal.userId(), principal.role(), idempotencyKey, request.getCompanyName(),
                         request.getTaxNumber(), request.getAmount(),
                         request.getInvoiceType(), request.getInvoiceCategory(), request.getSellerCompany(), request.getRemark(),
-                        request.getSpecification(), request.getUnit(), request.getTaxRate())
+                        request.getSpecification(), request.getUnit(), request.getTaxRate(),
+                        request.getQuantity(), request.getUnitPrice())
                 : invoiceService.createInvoice(
-                        principal.userId(), idempotencyKey, request.getCompanyName(),
+                        principal.userId(), "USER", idempotencyKey, request.getCompanyName(),
                         request.getTaxNumber(), request.getAmount(),
                         request.getInvoiceType(), request.getInvoiceCategory(), request.getSellerCompany(), request.getRemark(),
-                        request.getSpecification(), request.getUnit(), request.getTaxRate());
+                        request.getSpecification(), request.getUnit(), request.getTaxRate(),
+                        request.getQuantity(), request.getUnitPrice());
         return ApiResponse.success("申请成功", invoice);
     }
 
@@ -167,7 +169,10 @@ public class InvoiceController {
                 principal.userId(),
                 request.getSpecification(),
                 request.getUnit(),
-                request.getTaxRate());
+                request.getTaxRate(),
+                request.getQuantity(),
+                request.getUnitPrice(),
+                request.getClearQuantityAndUnitPrice());
         return ApiResponse.success("修改成功", invoice);
     }
 

@@ -271,6 +271,16 @@
                 </div>
               </template>
             </el-table-column>
+            <el-table-column prop="quantity" label="数量" width="85" align="right">
+              <template #default="{ row }">
+                <span>{{ row.quantity ?? '-' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="unitPrice" label="单价" width="110" align="right">
+              <template #default="{ row }">
+                <span>{{ formatUnitPrice(row.unitPrice) }}</span>
+              </template>
+            </el-table-column>
             <el-table-column prop="taxRate" label="税率" width="80" align="center">
               <template #default="{ row }">
                 <el-tag :type="!row.taxRate || row.taxRate === 'EXEMPT' ? 'success' : 'info'" size="small">
@@ -755,6 +765,14 @@
                 </dd>
               </div>
               <div>
+                <dt>数量</dt>
+                <dd>{{ row.quantity ?? '-' }}</dd>
+              </div>
+              <div>
+                <dt>单价</dt>
+                <dd>{{ formatUnitPrice(row.unitPrice) }}</dd>
+              </div>
+              <div>
                 <dt>税率</dt>
                 <dd>{{ formatTaxRate(row.taxRate) }}</dd>
               </div>
@@ -1031,6 +1049,36 @@
             maxlength="20"
           />
         </el-form-item>
+        <el-form-item label="数量" prop="quantity">
+          <el-input-number
+            v-model="editForm.quantity"
+            :min="1"
+            :step="1"
+            step-strictly
+            :value-on-clear="null"
+            controls-position="right"
+            placeholder="选填，正整数（与单价成对填写）"
+            class="count-input"
+            data-testid="edit-quantity-input"
+          />
+        </el-form-item>
+        <el-form-item label="单价" prop="unitPrice">
+          <el-input-number
+            v-model="editForm.unitPrice"
+            :min="0.01"
+            :max="9999999999.99"
+            :precision="2"
+            :step="10"
+            :value-on-clear="null"
+            controls-position="right"
+            placeholder="选填，最多两位小数"
+            class="amount-input"
+            data-testid="edit-unit-price-input"
+          />
+          <div class="count-hint">
+            <span>单价与数量均选填；填写任意一项时另一项必填，金额将锁定为单价 × 数量</span>
+          </div>
+        </el-form-item>
         <el-form-item label="开票金额" prop="amount">
           <el-input-number
             v-model="editForm.amount"
@@ -1038,9 +1086,14 @@
             :max="9999999999.99"
             :precision="2"
             :step="100"
+            :disabled="isPricingPairActive(editForm.quantity, editForm.unitPrice)"
             controls-position="right"
             class="amount-input"
+            data-testid="edit-amount-input"
           />
+          <div v-if="isPricingPairActive(editForm.quantity, editForm.unitPrice)" class="count-hint">
+            <span>已启用单价 × 数量计价，金额已自动计算并锁定</span>
+          </div>
         </el-form-item>
         <el-form-item label="出票主体" prop="sellerCompany">
           <el-radio-group v-model="editForm.sellerCompany" class="invoice-category-group">
@@ -1399,12 +1452,12 @@
         </div>
 
         <div v-show="aiParseExpanded" class="ai-parse-body">
-          <p class="ai-parse-hint">直接粘贴包含发票的文本信息，AI 将自动识别公司名称、税号、开票金额：</p>
+          <p class="ai-parse-hint">直接粘贴包含发票的文本信息，AI 将自动识别公司名称、税号、规格型号、单位、数量、单价、金额、开票类型、票种、主体、税率与备注：</p>
           <el-input
             v-model="aiRawText"
             type="textarea"
             :rows="3"
-            placeholder="例如：公司名称：北京某某科技有限公司，税号：91110108MA01XXXXXX，金额：1500.00元..."
+            placeholder="例如：公司名称：北京某某科技有限公司，税号：91110108MA01XXXXXX，规格：标准版，单位：套，数量：2，单价：750元，金额：1500.00元，专票，6%..."
             maxlength="2000"
             show-word-limit
             :disabled="aiStep !== 'idle'"
@@ -1484,6 +1537,36 @@
             maxlength="20"
           />
         </el-form-item>
+        <el-form-item label="数量" prop="quantity">
+          <el-input-number
+            v-model="submitForm.quantity"
+            :min="1"
+            :step="1"
+            step-strictly
+            :value-on-clear="null"
+            controls-position="right"
+            placeholder="选填，正整数（与单价成对填写）"
+            class="count-input"
+            data-testid="submit-quantity-input"
+          />
+        </el-form-item>
+        <el-form-item label="单价" prop="unitPrice">
+          <el-input-number
+            v-model="submitForm.unitPrice"
+            :min="0.01"
+            :max="9999999999.99"
+            :precision="2"
+            :step="10"
+            :value-on-clear="null"
+            controls-position="right"
+            placeholder="选填，最多两位小数"
+            class="amount-input"
+            data-testid="submit-unit-price-input"
+          />
+          <div class="count-hint">
+            <span>单价与数量均选填；填写任意一项时另一项必填，金额将锁定为单价 × 数量</span>
+          </div>
+        </el-form-item>
         <el-form-item label="开票金额" prop="amount">
           <el-input-number
             v-model="submitForm.amount"
@@ -1491,11 +1574,16 @@
             :max="9999999999.99"
             :precision="2"
             :step="100"
+            :disabled="isPricingPairActive(submitForm.quantity, submitForm.unitPrice)"
             controls-position="right"
             class="amount-input"
+            data-testid="submit-amount-input"
           />
+          <div v-if="isPricingPairActive(submitForm.quantity, submitForm.unitPrice)" class="count-hint">
+            <span>已启用单价 × 数量计价，金额已自动计算并锁定</span>
+          </div>
         </el-form-item>
-        <el-form-item label="开票数量" prop="count">
+        <el-form-item label="开票张数" prop="count">
           <el-input-number
             v-model="submitForm.count"
             :min="1"
@@ -1639,6 +1727,17 @@ import {
 } from '@element-plus/icons-vue'
 import { invoiceApi, type Invoice, type InvoiceRequest, type BatchInvoiceItemRequest } from '@/api/invoice'
 import { getTaxRateOptionsWithFee, coerceTaxRate, validateTaxRateFor, DEFAULT_TAX_RATE, formatTaxRate, calculateDeductAmount, getDeductRatePercent, describeDeductRate, describeTaxRateRange } from '@/utils/taxRate'
+import {
+  MAX_INVOICE_AMOUNT,
+  computeUnitPriceAmount,
+  isPricingPairActive,
+  validateQuantityField,
+  validateUnitPriceField,
+  formatUnitPrice,
+  hasAnyAiField,
+  mergeAiParseResults,
+  applyAiResultToForm
+} from '@/utils/invoicePricing'
 import { userApi } from '@/api/user'
 import AppHeader from '@/components/AppHeader.vue'
 import InvoiceBatchImportDialog from '@/components/InvoiceBatchImportDialog.vue'
@@ -2279,17 +2378,27 @@ const editingRow = ref<Invoice | null>(null)
 const editSubmitting = ref(false)
 const editFormRef = ref<FormInstance>()
 
-const editForm = reactive<InvoiceRequest>({
+const editForm = reactive<InvoiceRequest & { invoiceCategory: string; sellerCompany: string; taxRate: string }>({
   companyName: '',
   taxNumber: '',
   specification: '',
   unit: '',
+  quantity: null,
+  unitPrice: null,
   amount: 0.01,
   invoiceType: '技术服务费',
   invoiceCategory: 'NORMAL',
   sellerCompany: 'DEFAULT',
   taxRate: DEFAULT_TAX_RATE,
   remark: ''
+})
+
+watch(() => [editForm.quantity, editForm.unitPrice] as const, ([quantity, unitPrice]) => {
+  const computed = computeUnitPriceAmount(unitPrice, quantity)
+  if (computed !== null && computed <= MAX_INVOICE_AMOUNT) {
+    editForm.amount = computed
+  }
+  editFormRef.value?.validateField(['quantity', 'unitPrice', 'amount']).catch(() => {})
 })
 
 // 可选税率随「出票主体 + 票种」变化：切换后若当前税率不可选，普票回落为免税，专票清空待重新选择
@@ -2322,6 +2431,26 @@ const editRules = {
   unit: [
     { max: 20, message: '单位不能超过 20 个字符', trigger: 'blur' }
   ],
+  quantity: [
+    {
+      validator: (_rule: unknown, value: number | null | undefined, callback: (error?: Error) => void) => {
+        const message = validateQuantityField(value, editForm.unitPrice)
+        if (message) callback(new Error(message))
+        else callback()
+      },
+      trigger: ['blur', 'change']
+    }
+  ],
+  unitPrice: [
+    {
+      validator: (_rule: unknown, value: number | null | undefined, callback: (error?: Error) => void) => {
+        const message = validateUnitPriceField(value, editForm.quantity)
+        if (message) callback(new Error(message))
+        else callback()
+      },
+      trigger: ['blur', 'change']
+    }
+  ],
   amount: [
     { required: true, message: '请输入开票金额', trigger: 'blur' },
     { type: 'number', min: 0.01, max: 9999999999.99, message: '开票金额必须在有效范围内', trigger: 'change' }
@@ -2340,6 +2469,8 @@ const handleEditInvoice = (row: Invoice) => {
   editForm.taxNumber = row.taxNumber || ''
   editForm.specification = row.specification || ''
   editForm.unit = row.unit || ''
+  editForm.quantity = row.quantity ?? null
+  editForm.unitPrice = row.unitPrice != null ? Number(row.unitPrice) : null
   editForm.amount = Number(row.amount)
   editForm.invoiceType = row.invoiceType || '技术服务费'
   editForm.invoiceCategory = row.invoiceCategory || 'NORMAL'
@@ -2365,6 +2496,9 @@ const handleEditSubmit = async () => {
       // 空字符串表示清空；后端对未传（null）的字段保持原值
       specification: editForm.specification?.trim() ?? '',
       unit: editForm.unit?.trim() ?? '',
+      quantity: editForm.quantity ?? undefined,
+      unitPrice: editForm.unitPrice ?? undefined,
+      clearQuantityAndUnitPrice: editForm.quantity == null && editForm.unitPrice == null,
       amount: editForm.amount,
       invoiceType: editForm.invoiceType,
       invoiceCategory: editForm.invoiceCategory || 'NORMAL',
@@ -2609,6 +2743,8 @@ const submitForm = reactive({
   taxNumber: '',
   specification: '',
   unit: '',
+  quantity: null as number | null,
+  unitPrice: null as number | null,
   amount: 100,
   count: 1,
   invoiceType: '技术服务费',
@@ -2616,6 +2752,14 @@ const submitForm = reactive({
   sellerCompany: 'DEFAULT',
   taxRate: DEFAULT_TAX_RATE as string,
   remark: ''
+})
+
+watch(() => [submitForm.quantity, submitForm.unitPrice] as const, ([quantity, unitPrice]) => {
+  const computed = computeUnitPriceAmount(unitPrice, quantity)
+  if (computed !== null && computed <= MAX_INVOICE_AMOUNT) {
+    submitForm.amount = computed
+  }
+  submitFormRef.value?.validateField(['quantity', 'unitPrice', 'amount']).catch(() => {})
 })
 
 watch(() => [submitForm.sellerCompany, submitForm.invoiceCategory] as const, ([sellerCompany, invoiceCategory]) => {
@@ -2639,13 +2783,33 @@ const submitRules = {
   unit: [
     { max: 20, message: '单位不能超过 20 个字符', trigger: 'blur' }
   ],
+  quantity: [
+    {
+      validator: (_rule: unknown, value: number | null | undefined, callback: (error?: Error) => void) => {
+        const message = validateQuantityField(value, submitForm.unitPrice)
+        if (message) callback(new Error(message))
+        else callback()
+      },
+      trigger: ['blur', 'change']
+    }
+  ],
+  unitPrice: [
+    {
+      validator: (_rule: unknown, value: number | null | undefined, callback: (error?: Error) => void) => {
+        const message = validateUnitPriceField(value, submitForm.quantity)
+        if (message) callback(new Error(message))
+        else callback()
+      },
+      trigger: ['blur', 'change']
+    }
+  ],
   amount: [
     { required: true, message: '请输入开票金额', trigger: 'blur' },
     { type: 'number', min: 0.01, max: 9999999999.99, message: '开票金额必须在有效范围内', trigger: 'change' }
   ],
   count: [
-    { required: true, message: '请输入开票数量', trigger: 'blur' },
-    { type: 'number', min: 1, max: 100, message: '开票数量必须在 1 ~ 100 之间', trigger: 'change' }
+    { required: true, message: '请输入开票张数', trigger: 'blur' },
+    { type: 'number', min: 1, max: 100, message: '开票张数必须在 1 ~ 100 之间', trigger: 'change' }
   ],
   invoiceType: [{ required: true, message: '请选择开票类型', trigger: 'change' }],
   taxRate: [{ required: true, validator: buildTaxRateValidator(submitForm), trigger: 'change' }]
@@ -2711,7 +2875,7 @@ const handleAiParse = async () => {
     ])
     if (aiParseSessionId !== sessionId) return
 
-    if (!res1.companyName && !res1.taxNumber && res1.amount === null) {
+    if (!hasAnyAiField(res1)) {
       aiStep.value = 'idle'
       aiProgress.value = 0
       ElMessage.warning(res1.hint || '未能从文本中识别出发票相关信息，请手动填写')
@@ -2725,8 +2889,16 @@ const handleAiParse = async () => {
       invoiceApi.verifyInvoiceText(text, {
         companyName: res1.companyName,
         taxNumber: res1.taxNumber,
+        specification: res1.specification ?? null,
+        unit: res1.unit ?? null,
+        quantity: res1.quantity ?? null,
+        unitPrice: res1.unitPrice != null ? Number(res1.unitPrice) : null,
         amount: res1.amount !== null ? Number(res1.amount) : null,
-        invoiceType: res1.invoiceType ?? null
+        invoiceType: res1.invoiceType ?? null,
+        invoiceCategory: res1.invoiceCategory ?? null,
+        sellerCompany: res1.sellerCompany ?? null,
+        taxRate: res1.taxRate ?? null,
+        remark: res1.remark ?? null
       }),
       animateProgress(50, 90, 1200)
     ])
@@ -2735,23 +2907,12 @@ const handleAiParse = async () => {
     await animateProgress(aiProgress.value, 100, 200)
     if (aiParseSessionId !== sessionId) return
 
-    const companyName = res2.companyName || res1.companyName || null
-    const taxNumber   = res2.taxNumber   || res1.taxNumber   || null
-    const rawAmount   = res2.amount      ?? res1.amount
-    const amount = rawAmount !== null
-      ? (() => {
-          const n = Math.round(Number(rawAmount) * 100) / 100
-          return Number.isFinite(n) && n >= 0.01 ? n : null
-        })()
-      : null
+    const merged = mergeAiParseResults(res1, res2)
 
     aiStep.value = 'idle'
     aiProgress.value = 0
 
-    if (companyName) submitForm.companyName = companyName
-    if (taxNumber)   submitForm.taxNumber = taxNumber
-    if (amount !== null) submitForm.amount = amount
-    if (res2.invoiceType) submitForm.invoiceType = res2.invoiceType
+    applyAiResultToForm(submitForm, merged, '技术服务费')
     aiParseExpanded.value = false
     ElMessage.success('AI 识别结果已回填')
   } catch (err) {
@@ -2779,6 +2940,8 @@ const showSubmitDialog = () => {
   submitForm.taxNumber = ''
   submitForm.specification = ''
   submitForm.unit = ''
+  submitForm.quantity = null
+  submitForm.unitPrice = null
   submitForm.amount = 100
   submitForm.count = 1
   submitForm.invoiceType = '技术服务费'
@@ -2822,6 +2985,8 @@ const handleSubmitInvoice = async () => {
         taxNumber: submitForm.taxNumber?.trim() || undefined,
         specification: submitForm.specification?.trim() || undefined,
         unit: submitForm.unit?.trim() || undefined,
+        quantity: submitForm.quantity != null ? String(submitForm.quantity) : undefined,
+        unitPrice: submitForm.unitPrice != null ? submitForm.unitPrice.toFixed(2) : undefined,
         amount: submitForm.amount.toFixed(2),
         invoiceType: submitForm.invoiceType,
         invoiceCategory: submitForm.invoiceCategory || 'NORMAL',
@@ -2837,6 +3002,8 @@ const handleSubmitInvoice = async () => {
         taxNumber: submitForm.taxNumber?.trim() || undefined,
         specification: submitForm.specification?.trim() || undefined,
         unit: submitForm.unit?.trim() || undefined,
+        quantity: submitForm.quantity ?? undefined,
+        unitPrice: submitForm.unitPrice ?? undefined,
         amount: submitForm.amount,
         invoiceType: submitForm.invoiceType,
         invoiceCategory: submitForm.invoiceCategory || 'NORMAL',

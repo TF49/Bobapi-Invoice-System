@@ -97,6 +97,16 @@
               <span>{{ row.unit || '-' }}</span>
             </template>
           </el-table-column>
+          <el-table-column prop="quantity" label="数量" width="75" align="right">
+            <template #default="{ row }">
+              <span>{{ row.quantity || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="unitPrice" label="单价" width="95" align="right">
+            <template #default="{ row }">
+              <span>{{ row.unitPrice ? `¥${normalizeAmount(row.unitPrice) || row.unitPrice}` : '-' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="taxRate" label="税率" width="70" align="center">
             <template #default="{ row }">
               <span>{{ formatTaxRate(normalizeTaxRate(row.taxRate) ?? row.taxRate) }}</span>
@@ -407,6 +417,8 @@ const handleSubmit = async () => {
       taxNumber: row.taxNumber ? row.taxNumber.trim() : undefined,
       specification: row.specification?.trim() || undefined,
       unit: row.unit?.trim() || undefined,
+      quantity: row.quantity?.trim() || undefined,
+      unitPrice: row.unitPrice?.trim() ? (normalizeAmount(row.unitPrice) || row.unitPrice.trim()) : undefined,
       amount: normalizeAmount(row.amount) || row.amount,
       invoiceType: row.invoiceType.trim(),
       invoiceCategory: normalizeInvoiceCategory(row.invoiceCategory),

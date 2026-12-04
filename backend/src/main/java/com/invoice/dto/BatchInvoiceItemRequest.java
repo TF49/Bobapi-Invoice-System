@@ -28,6 +28,16 @@ public class BatchInvoiceItemRequest {
     private String unit;
 
     /**
+     * 数量（选填，正整数 >= 1；与单价成对填写）
+     */
+    private String quantity;
+
+    /**
+     * 单价（选填，最多 2 位小数，>= 0.01；与数量成对填写）
+     */
+    private String unitPrice;
+
+    /**
      * 保留客户端的十进制文本，服务层按行校验并转换为 BigDecimal。
      */
     private String amount;

@@ -66,7 +66,9 @@ public class OpenInvoiceController {
                 request.getRemark(),
                 request.getSpecification(),
                 request.getUnit(),
-                request.getTaxRate()
+                request.getTaxRate(),
+                request.getQuantity(),
+                request.getUnitPrice()
         );
         return ApiResponse.success("申请成功", response);
     }

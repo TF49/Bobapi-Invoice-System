@@ -61,8 +61,18 @@ public class BatchRequestSizeFilter extends org.springframework.web.filter.OnceP
     }
 
     private boolean isBatchRequest(HttpServletRequest request) {
-        return "POST".equalsIgnoreCase(request.getMethod())
-                && "/invoices/batch".equals(request.getServletPath());
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        String path = request.getServletPath();
+        if (path == null || path.isEmpty()) {
+            String uri = request.getRequestURI();
+            String contextPath = request.getContextPath();
+            path = (uri != null && contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath))
+                    ? uri.substring(contextPath.length())
+                    : uri;
+        }
+        return "/invoices/batch".equals(path) || "/open/v1/invoices/batch".equals(path);
     }
 
     private void rejectOversizedRequest(HttpServletResponse response) throws IOException {

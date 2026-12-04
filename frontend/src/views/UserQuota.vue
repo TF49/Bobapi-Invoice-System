@@ -606,8 +606,8 @@
                 <div class="api-sub-tip">
                   <div class="api-sub-tip-title">📎 选填字段与防重说明：</div>
                   <div class="api-sub-tip-desc">
-                    <code class="inline-code">specification</code>（规格型号，≤100 字符）与 <code class="inline-code">unit</code>（单位，如 项/次/套，≤20 字符）均为选填，留空视为未填写；<code class="inline-code">taxRate</code>（税率 / 是否免税）可选 <code class="inline-code">EXEMPT</code>（免税）或 <code class="inline-code">1%</code>~<code class="inline-code">13%</code> 整数税率，按出票主体 + 票种限制：普通公司（<code class="inline-code">DEFAULT</code>）普票免税/6%~13%、专票 6%~13%，科技公司（<code class="inline-code">TECH</code>）普票免税/1%~5%、专票仅 1%、3%；<strong>专票必须传税率，不支持免税</strong>，普票不传默认免税；提交后 OpenAPI 不支持修改，填错请在待开票状态下取消后重新提交。
-                    建议同时传 <code class="inline-code">outTradeNo</code> 与 <code class="inline-code">Idempotency-Key</code>（16–64 位）：超时重试时沿用原值不会重复扣额度；若内容（含规格型号、单位、税率）与首次不一致将返回 <code class="inline-code">40902</code>。
+                    <code class="inline-code">specification</code>（规格型号，≤100 字符）与 <code class="inline-code">unit</code>（单位，如 项/次/套，≤20 字符）均为选填，留空视为未填写；<code class="inline-code">quantity</code>（数量，正整数 ≥ 1）与 <code class="inline-code">unitPrice</code>（单价，最多 2 位小数 ≥ 0.01）成对选填，若填写任意一个则另一个必填且 <code class="inline-code">amount</code> 必须严格等于 <code class="inline-code">unitPrice × quantity</code>；<code class="inline-code">taxRate</code>（税率 / 是否免税）可选 <code class="inline-code">EXEMPT</code>（免税）或 <code class="inline-code">1%</code>~<code class="inline-code">13%</code> 整数税率，按出票主体 + 票种限制：普通公司（<code class="inline-code">DEFAULT</code>）普票免税/6%~13%、专票 6%~13%，科技公司（<code class="inline-code">TECH</code>）普票免税/1%~5%、专票仅 1%、3%；<strong>专票必须传税率，不支持免税</strong>，普票不传默认免税；提交后 OpenAPI 不支持修改，填错请在待开票状态下取消后重新提交。
+                    建议同时传 <code class="inline-code">outTradeNo</code> 与 <code class="inline-code">Idempotency-Key</code>（16–64 位）：超时重试时沿用原值不会重复扣额度；若内容（含规格型号、单位、数量、单价、税率）与首次不一致将返回 <code class="inline-code">40902</code>。
                     两者都不传时每次请求都会新建申请，重试会重复扣额度。
                   </div>
                 </div>
@@ -616,7 +616,7 @@
                 <div class="api-sub-tip">
                   <div class="api-sub-tip-title">📎 批量提交发票申请接口 (POST /open/v1/invoices/batch)：</div>
                   <div class="api-sub-tip-desc">
-                    单次最多 100 条、请求体不超过 512KB，整批原子提交：任一行校验失败或余额不足时整批回滚。<code class="inline-code">items</code> 中每行同样支持 <code class="inline-code">specification</code>、<code class="inline-code">unit</code>、<code class="inline-code">invoiceCategory</code>，金额以字符串传入。
+                    单次最多 100 条、请求体不超过 512KB，整批原子提交：任一行校验失败或余额不足时整批回滚。<code class="inline-code">items</code> 中每行同样支持 <code class="inline-code">specification</code>、<code class="inline-code">unit</code>、<code class="inline-code">quantity</code>、<code class="inline-code">unitPrice</code>、<code class="inline-code">invoiceCategory</code>，数量、单价、金额均以字符串传入。
                     同一批次内若确实需要开具内容完全相同的多张发票，请将 <code class="inline-code">duplicateInvoiceRequest</code> 设为 <code class="inline-code">true</code>。
                   </div>
                   <div class="api-code-grid" style="margin-top: 8px;">
@@ -1170,6 +1170,8 @@ const buildInvoiceResp = (message: string, invoice: InvoiceExample) => {
     "taxNumber": "91110000MA00000000",
     "specification": "标准版",
     "unit": "项",
+    "quantity": 2,
+    "unitPrice": 250.00,
     "amount": 500.00,
     "invoiceType": "技术服务费",
     "invoiceCategory": "${invoice.invoiceCategory}",
@@ -1220,6 +1222,8 @@ const snippetSubmitReq = computed(() => {
     "taxNumber": "91110000MA00000000",
     "specification": "标准版",
     "unit": "项",
+    "quantity": 2,
+    "unitPrice": 250.00,
     "amount": 500.00,
     "invoiceType": "技术服务费",
     "invoiceCategory": "${isSpecial ? 'VAT_SPECIAL' : 'NORMAL'}",
@@ -1258,6 +1262,8 @@ const snippetBatchReq = computed(() => `curl -X POST "${currentBaseUrl.value}/op
         "taxNumber": "91110000MA00000000",
         "specification": "标准版",
         "unit": "项",
+        "quantity": "2",
+        "unitPrice": "250.00",
         "amount": "500.00",
         "invoiceType": "技术服务费",
         "invoiceCategory": "NORMAL"

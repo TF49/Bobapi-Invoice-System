@@ -131,7 +131,7 @@ describe('UserInvoice', () => {
 
     await inputs[0].setValue(' 测试公司 ')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('300.01')
+    await inputs[6].setValue('300.01')
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -169,7 +169,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('个人抬头')
     await inputs[1].setValue('')
-    await inputs[4].setValue('100.00')
+    await inputs[6].setValue('100.00')
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -511,7 +511,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('某某AI科技有限公司')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('500.00')
+    await inputs[6].setValue('500.00')
 
     const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
     if (typeSelect) {
@@ -544,7 +544,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('某某算力科技有限公司')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('1000.00')
+    await inputs[6].setValue('1000.00')
 
     const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
     if (typeSelect) {
@@ -577,7 +577,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('某某研发科技有限公司')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('2000.00')
+    await inputs[6].setValue('2000.00')
 
     const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
     if (typeSelect) {
@@ -610,7 +610,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('某某信息系统有限公司')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('1500.00')
+    await inputs[6].setValue('1500.00')
 
     const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
     expect(typeSelect).toBeTruthy()
@@ -642,7 +642,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('某某算力科技有限公司')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('2000.00')
+    await inputs[6].setValue('2000.00')
 
     const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
     expect(typeSelect).toBeTruthy()
@@ -674,7 +674,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('某某网络科技有限公司')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('1800.00')
+    await inputs[6].setValue('1800.00')
 
     const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
     expect(typeSelect).toBeTruthy()
@@ -706,7 +706,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('某某文印服务有限公司')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('600.00')
+    await inputs[6].setValue('600.00')
 
     const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
     expect(typeSelect).toBeTruthy()
@@ -1038,7 +1038,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('测试企业')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('100.00')
+    await inputs[6].setValue('100.00')
 
     const radios = page.findAll('.submit-invoice-dialog .el-radio')
     const vatSpecialRadio = radios.find(r => r.text().includes('专票'))
@@ -1066,8 +1066,8 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('多开公司')
     await inputs[1].setValue('91110108MA01XXXXXX')
-    await inputs[4].setValue('150.00')
-    await inputs[5].setValue('3')
+    await inputs[6].setValue('150.00')
+    await inputs[7].setValue('3')
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -1134,8 +1134,8 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('超额公司')
     await inputs[1].setValue('91110108MA01XXXXXX')
-    await inputs[4].setValue('100.00')
-    await inputs[5].setValue('3')
+    await inputs[6].setValue('100.00')
+    await inputs[7].setValue('3')
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -1156,7 +1156,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('科技开票企业')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('1000.00')
+    await inputs[6].setValue('1000.00')
 
     const radios = page.findAll('.submit-invoice-dialog .el-radio')
     const techRadio = radios.find(r => r.text().includes('科技公司'))
@@ -1201,7 +1201,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('科技超额企业')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('1000.00')
+    await inputs[6].setValue('1000.00')
 
     const radios = page.findAll('.submit-invoice-dialog .el-radio')
     const techRadio = radios.find(r => r.text().includes('科技公司'))
@@ -1234,7 +1234,7 @@ describe('UserInvoice', () => {
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
     await inputs[0].setValue('科技专票超额企业')
     await inputs[1].setValue('91410100MAE5H38A0F')
-    await inputs[4].setValue('1000.00')
+    await inputs[6].setValue('1000.00')
 
     const radios = page.findAll('.submit-invoice-dialog .el-radio')
     const techRadio = radios.find(r => r.text().includes('科技公司'))
@@ -1260,7 +1260,7 @@ describe('UserInvoice', () => {
     await flushPromises()
 
     const inputs = page.find('.submit-invoice-dialog').findAll('input')
-    await inputs[4].setValue('100.00')
+    await inputs[6].setValue('100.00')
     await flushPromises()
 
     const hint = () => page.find('[data-testid="deduct-hint"]').text()
@@ -1369,5 +1369,112 @@ describe('UserInvoice', () => {
 
     expect(errorSpy).not.toHaveBeenCalled()
     consoleSpy.mockRestore()
+  })
+
+  it('auto-calculates and locks amount when quantity and unitPrice are entered, and submits both', async () => {
+    const page = await mountPage()
+    const openSubmitBtn = page.findAll('button').find(button => button.text().includes('提交申请'))
+    await openSubmitBtn!.trigger('click')
+    await flushPromises()
+
+    const inputs = page.find('.submit-invoice-dialog').findAll('input')
+    await inputs[0].setValue('单价数量企业')
+    await inputs[1].setValue('91410100MAE5H38A0F')
+    await inputs[4].setValue('3')
+    await inputs[5].setValue('120.50')
+    await flushPromises()
+
+    expect((inputs[6].element as HTMLInputElement).disabled).toBe(true)
+    expect(page.find('.submit-invoice-dialog').text()).toContain('金额已自动计算并锁定')
+
+    const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
+    const submit = submitButtons[submitButtons.length - 1]
+    await submit!.trigger('click')
+    await flushPromises()
+
+    expect(mockedApi.createInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companyName: '单价数量企业',
+        quantity: 3,
+        unitPrice: 120.5,
+        amount: 361.5
+      }),
+      expect.any(String)
+    )
+  })
+
+  it('fills all extended AI-recognized fields into the form after confirmation', async () => {
+    const aiResult = {
+      companyName: '智能科技公司',
+      taxNumber: '91110108MA01TEST99',
+      specification: '高级版',
+      unit: '套',
+      quantity: 2,
+      unitPrice: 400.0,
+      amount: 800.0,
+      invoiceType: 'AI算力',
+      invoiceCategory: 'VAT_SPECIAL',
+      sellerCompany: 'TECH',
+      taxRate: '3%',
+      remark: '项目二期',
+      confidence: 'HIGH' as const,
+      hint: null
+    }
+    mockedApi.parseInvoiceText.mockResolvedValue(aiResult)
+    mockedApi.verifyInvoiceText.mockResolvedValue(aiResult)
+
+    const page = await mountPage()
+    const openSubmitBtn = page.findAll('button').find(button => button.text().includes('提交申请'))
+    await openSubmitBtn!.trigger('click')
+    await flushPromises()
+
+    await page.find('.ai-parse-header').trigger('click')
+    await flushPromises()
+    await page.find('.ai-parse-body textarea').setValue('智能科技公司 规格高级版 2套 单价400 金额800 AI算力 科技公司专票 3% 备注项目二期')
+
+    vi.useFakeTimers()
+    const aiParseBtn = page.findAll('.ai-parse-actions button').find(b => b.text().includes('识别'))
+    await aiParseBtn!.trigger('click')
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    vi.useRealTimers()
+    await flushPromises()
+
+    expect(document.body.innerHTML).toContain('高级版')
+    expect(document.body.innerHTML).toContain('科技公司')
+    expect(document.body.innerHTML).toContain('项目二期')
+
+    const fillBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+      .find(b => b.textContent?.includes('填入表单'))
+    fillBtn!.click()
+    await flushPromises()
+
+    const submitBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.submit-invoice-dialog .dialog-footer button'))
+      .find(b => b.textContent?.includes('提交申请'))
+    submitBtn!.click()
+    await flushPromises()
+
+    expect(mockedApi.createInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companyName: '智能科技公司',
+        specification: '高级版',
+        unit: '套',
+        quantity: 2,
+        unitPrice: 400,
+        amount: 800,
+        invoiceType: 'AI算力',
+        invoiceCategory: 'VAT_SPECIAL',
+        sellerCompany: 'TECH',
+        taxRate: '3%',
+        remark: '项目二期'
+      }),
+      expect.any(String)
+    )
   })
 })

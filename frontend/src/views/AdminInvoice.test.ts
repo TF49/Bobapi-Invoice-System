@@ -494,4 +494,37 @@ describe('AdminInvoice', () => {
     expect(mockWrite).not.toHaveBeenCalled()
     expect(ElMessage.warning).toHaveBeenCalledWith('该发票为 PDF 格式，暂不支持直接复制图片，请使用下载功能')
   })
+
+  it('submits quantity, unitPrice and auto-computed amount from edit dialog', async () => {
+    const inv: Invoice = {
+      ...pendingInvoice,
+      id: 507,
+      quantity: 2,
+      unitPrice: 50,
+      amount: 100
+    }
+    mockedInvoiceApi.getAllInvoices.mockResolvedValue([inv])
+    mockedInvoiceApi.updateInvoice.mockResolvedValue({} as never)
+
+    const page = await mountPage()
+    await page.find('.action-btn.icon-only-btn').trigger('click')
+    await flushPromises()
+
+    const qtyInput = page.find('[data-testid="edit-quantity-input"] input')
+    const priceInput = page.find('[data-testid="edit-unit-price-input"] input')
+    await qtyInput.setValue('4')
+    await priceInput.setValue('60.25')
+    await flushPromises()
+
+    const saveBtn = page.findAll('.dialog-footer button').find(b => b.text().includes('保存修改'))
+    await saveBtn!.trigger('click')
+    await flushPromises()
+
+    expect(mockedInvoiceApi.updateInvoice).toHaveBeenCalledWith(507, expect.objectContaining({
+      quantity: 4,
+      unitPrice: 60.25,
+      amount: 241,
+      clearQuantityAndUnitPrice: false
+    }))
+  })
 })

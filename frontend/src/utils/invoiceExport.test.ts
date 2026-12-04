@@ -136,4 +136,17 @@ describe('invoiceExport', () => {
   it('builds a timestamped xlsx file name', () => {
     expect(buildExportFileName(new Date(2026, 10, 22, 15, 3))).toBe('开票记录_20261122_1503.xlsx')
   })
+
+  it('exports quantity and unitPrice columns properly', () => {
+    const workbook = buildInvoiceWorkbook(
+      [invoice({ quantity: 5, unitPrice: 246.9 }), invoice({ quantity: null, unitPrice: null })],
+      ['quantity', 'unitPrice'],
+      false
+    )
+    expect(rowsOf(workbook)).toEqual([
+      ['数量', '单价'],
+      ['5', 246.9],
+      ['', '']
+    ])
+  })
 })

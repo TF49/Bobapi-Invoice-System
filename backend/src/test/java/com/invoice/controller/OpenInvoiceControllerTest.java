@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -77,8 +78,10 @@ class OpenInvoiceControllerTest {
     void allowsUserToCreateInvoiceViaOpenApi() throws Exception {
         OpenInvoiceResponse response = new OpenInvoiceResponse(
                 1001L, "OUT_20260828001", "测试客户科技公司", "91110000MA00000000",
-                new BigDecimal("500.00"), "技术服务费", "NORMAL", "自动化推单", "PENDING", "API",
-                "NONE", null, null, null, null,
+                "标准版", "项", 2, new BigDecimal("250.00"),
+                new BigDecimal("500.00"), "技术服务费", "NORMAL", "DEFAULT", "3%",
+                new BigDecimal("0.0600"), new BigDecimal("30.00"), "自动化推单",
+                "PENDING", "API", "NONE", null, null, null, null,
                 false, null, LocalDateTime.now(), null
         );
 
@@ -86,7 +89,8 @@ class OpenInvoiceControllerTest {
                 eq(10L), eq("OUT_20260828001"), any(), eq("测试客户科技公司"),
                 eq("91110000MA00000000"), eq(new BigDecimal("500.00")),
                 eq("技术服务费"), eq("NORMAL"), eq("DEFAULT"), eq("自动化推单"),
-                eq("标准版"), eq("项"), eq("3%")
+                eq("标准版"), eq("项"), eq("3%"),
+                eq(2), eq(new BigDecimal("250.00"))
         )).thenReturn(response);
 
         String json = """
@@ -96,6 +100,8 @@ class OpenInvoiceControllerTest {
                     "taxNumber": "91110000MA00000000",
                     "specification": "标准版",
                     "unit": "项",
+                    "quantity": 2,
+                    "unitPrice": 250.00,
                     "amount": 500.00,
                     "invoiceType": "技术服务费",
                     "taxRate": "3%",
@@ -111,6 +117,8 @@ class OpenInvoiceControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.id").value(1001))
                 .andExpect(jsonPath("$.data.outTradeNo").value("OUT_20260828001"))
+                .andExpect(jsonPath("$.data.quantity").value(2))
+                .andExpect(jsonPath("$.data.unitPrice").value(250.00))
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.submissionType").value("API"));
     }
@@ -130,7 +138,7 @@ class OpenInvoiceControllerTest {
         when(invoiceService.createOpenInvoice(
                 eq(10L), eq("OUT_20260828003"), any(), eq("测试客户科技公司"),
                 any(), eq(new BigDecimal("1888.88")),
-                any(), any(), any(), any(), any(), any(), any()
+                any(), any(), any(), any(), any(), any(), any(), isNull(), isNull()
         )).thenReturn(response);
 
         String json = """
@@ -175,7 +183,7 @@ class OpenInvoiceControllerTest {
 
     @Test
     void rejectsWhenQuotaInsufficient() throws Exception {
-        when(invoiceService.createOpenInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(invoiceService.createOpenInvoice(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new BusinessException(HttpStatus.BAD_REQUEST, 40002, "额度不足，当前余额：100，需要：500"));
 
         String json = """

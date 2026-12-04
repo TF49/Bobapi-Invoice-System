@@ -8,6 +8,8 @@ export interface Invoice {
   taxNumber: string | null
   specification?: string | null
   unit?: string | null
+  quantity?: number | null
+  unitPrice?: number | null
   amount: number
   invoiceType: string
   invoiceCategory?: 'NORMAL' | 'VAT_SPECIAL'
@@ -39,6 +41,9 @@ export interface InvoiceRequest {
   taxNumber?: string
   specification?: string
   unit?: string
+  quantity?: number | null
+  unitPrice?: number | null
+  clearQuantityAndUnitPrice?: boolean
   amount: number
   count?: number
   invoiceType: string
@@ -54,6 +59,8 @@ export interface BatchInvoiceItemRequest {
   taxNumber?: string
   specification?: string
   unit?: string
+  quantity?: string
+  unitPrice?: string
   amount: string
   invoiceType: string
   invoiceCategory?: string
@@ -88,8 +95,16 @@ export interface BatchInvoiceResponse {
 export interface AiParseResponse {
   companyName: string | null
   taxNumber: string | null
+  specification?: string | null
+  unit?: string | null
+  quantity?: number | null
+  unitPrice?: number | null
   amount: number | null
   invoiceType: string | null
+  invoiceCategory?: 'NORMAL' | 'VAT_SPECIAL' | string | null
+  sellerCompany?: 'DEFAULT' | 'TECH' | string | null
+  taxRate?: string | null
+  remark?: string | null
   confidence: 'HIGH' | 'LOW'
   hint: string | null
 }
@@ -98,8 +113,16 @@ export interface AiVerifyRequest {
   text: string
   companyName: string | null
   taxNumber: string | null
+  specification?: string | null
+  unit?: string | null
+  quantity?: number | null
+  unitPrice?: number | null
   amount: number | null
   invoiceType: string | null
+  invoiceCategory?: string | null
+  sellerCompany?: string | null
+  taxRate?: string | null
+  remark?: string | null
 }
 
 export const invoiceApi = {

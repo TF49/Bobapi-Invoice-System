@@ -78,6 +78,23 @@ class BatchRequestSizeFilterTest {
         assertThat(forwardedBody).hasValue("{\"items\":[]}");
     }
 
+    @Test
+    void rejectsOversizedOpenApiBatchRequestsWithConfiguredLimit() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setMethod("POST");
+        request.setServletPath("/open/v1/invoices/batch");
+        request.setContentType("application/json");
+        request.setContent("0123456789abcdefg".getBytes(StandardCharsets.UTF_8));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (ignoredRequest, ignoredResponse) -> {
+            throw new AssertionError("oversized OpenAPI batch request must not reach the filter chain");
+        });
+
+        assertThat(response.getStatus()).isEqualTo(413);
+        assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("\"code\":41302");
+    }
+
     private MockHttpServletRequest batchRequest() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         configureBatchRequest(request);

@@ -87,13 +87,7 @@ public class AiParseController {
                     "AI 识别请求过于频繁，请稍后再试", rateLimit.retryAfterSeconds());
         }
 
-        AiParseResponse result = aiParseService.verify(
-                request.getText(),
-                request.getCompanyName(),
-                request.getTaxNumber(),
-                request.getAmount(),
-                request.getInvoiceType()
-        );
+        AiParseResponse result = aiParseService.verify(request);
         return ApiResponse.success("核查完成", result);
     }
 }

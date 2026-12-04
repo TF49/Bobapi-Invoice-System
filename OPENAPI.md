@@ -180,7 +180,7 @@ stateDiagram-v2
   - 发票创建接口推荐传递。若未传，系统将自动使用 `open_<outTradeNo>` 作为幂等键兜底。
   - ⚠️ **`Idempotency-Key` 与 `outTradeNo` 都不传时，系统为每次请求生成随机幂等键，此时请求不具备任何防重能力**：超时后重试会创建新的申请并再次扣费。生产环境请至少传入其中之一。
   - 批量接口未传 `Idempotency-Key` 时同样会生成随机键，整批重试会重复建单，建议每个批次固定一个幂等键。
-- **重复请求的内容比对**：命中已有记录（相同 `outTradeNo` 或相同幂等键）时，系统会比对以下字段：`companyName`、`taxNumber`、`specification`、`unit`、`amount`、`invoiceType`、`invoiceCategory`、`sellerCompany`、`taxRate`。全部一致则直接返回首次创建的记录（不重复扣费）；任一字段不一致则返回 `40902`。`remark` 不参与比对。
+- **重复请求的内容比对**：命中已有记录（相同 `outTradeNo` 或相同幂等键）时，系统会比对以下字段：`companyName`、`taxNumber`、`specification`、`unit`、`quantity`、`unitPrice`、`amount`、`invoiceType`、`invoiceCategory`、`sellerCompany`、`taxRate`。全部一致则直接返回首次创建的记录（不重复扣费）；任一字段不一致则返回 `40902`。`remark` 不参与比对。
 - **冲突判断与错误码**：
   - **内容被篡改**：同一商户使用相同的幂等键提交了不同的请求内容（金额、公司名称等不一致），系统抛出 HTTP `409 Conflict`（业务 Code: `40902` 发票，`40903` 盖章）。
   - **并发到达**：毫秒级同时到达的同幂等键并发请求，系统利用唯一索引排他防护，后到达的请求返回 `409`（业务 Code: `40904`），调用方稍候查询即可。
@@ -367,6 +367,8 @@ stateDiagram-v2
 | `taxNumber`  | String | 否 | 无 | 纳税人识别号（税号），最大 100 字符，自动去除首尾空格并转大写 |
 | `specification` | String | 否 | 无 | 规格型号，最大 100 字符，自动去除首尾空格，留空视为未填写 |
 | `unit`       | String | 否 | 无 | 单位（如 项、次、套），最大 20 字符，自动去除首尾空格，留空视为未填写 |
+| `quantity`   | Integer | 否 | 无 | 数量，正整数（$\ge 1$），**与 `unitPrice` 成对选填**；填写任一项时另一项必填且 `amount` 必须严格等于 `unitPrice × quantity` |
+| `unitPrice`  | BigDecimal | 否 | 无 | 单价（元），最小 `0.01`，最多 10 位整数和 2 位小数，**与 `quantity` 成对选填** |
 | `amount`     | BigDecimal | **是** | 无 | 开票金额（元），最小 `0.01`，最多 10 位整数和 2 位小数 |
 | `invoiceType`| String | 否 | `技术服务费` | 开票类型。**严格白名单校验**，仅支持：<br>• `技术服务费`<br>• `AI订阅服务费`<br>• `计算服务费`<br>• `研发和技术服务`<br>• `信息系统服务`<br>• `AI算力`<br>• `网络技术服务`<br>• `资料打印服务费` |
 | `invoiceCategory`| String | 否 | `NORMAL` | 发票票种：<br>• `NORMAL`：普通发票（普票）<br>• `VAT_SPECIAL`：增值税专用发票（专票）<br>*(支持中文别名“普票/普通发票”、“专票/专用发票”)* |
@@ -382,6 +384,8 @@ stateDiagram-v2
   "taxNumber": "91110108MA00000000",
   "specification": "标准版",
   "unit": "项",
+  "quantity": 2,
+  "unitPrice": 500.00,
   "amount": 1000.00,
   "invoiceType": "技术服务费",
   "invoiceCategory": "NORMAL",
@@ -403,6 +407,8 @@ stateDiagram-v2
     "taxNumber": "91110108MA00000000",
     "specification": "标准版",
     "unit": "项",
+    "quantity": 2,
+    "unitPrice": 500.00,
     "amount": 1000.00,
     "invoiceType": "技术服务费",
     "invoiceCategory": "NORMAL",
@@ -453,6 +459,8 @@ stateDiagram-v2
 - `taxNumber`（String，可选）：纳税人识别号（$\le 100$ 字符）。
 - `specification`（String，可选）：规格型号（$\le 100$ 字符）。
 - `unit`（String，可选）：单位（$\le 20$ 字符）。
+- `quantity`（String，可选）：数量文本格式（正整数 $\ge 1$），与 `unitPrice` 成对选填。
+- `unitPrice`（String，可选）：单价文本格式（最小 `0.01`，最多 10 位整数和 2 位小数），与 `quantity` 成对选填；填写时 `amount` 必须严格等于 `unitPrice × quantity`。
 - `amount`（String，必填）：金额文本格式（如 `"1500.00"`），最多 10 位整数和 2 位小数。
 - `invoiceType`（String，可选，默认 `技术服务费`）：开票类型白名单。
 - `invoiceCategory`（String，可选，默认 `NORMAL`）：`NORMAL` 普票 / `VAT_SPECIAL` 专票。
@@ -473,6 +481,8 @@ stateDiagram-v2
       "taxNumber": "91440300708461136T",
       "specification": "标准版",
       "unit": "项",
+      "quantity": "5",
+      "unitPrice": "1000.00",
       "amount": "5000.00",
       "invoiceType": "技术服务费",
       "invoiceCategory": "NORMAL",
@@ -561,6 +571,8 @@ stateDiagram-v2
     "taxNumber": "91110108MA00000000",
     "specification": "标准版",
     "unit": "项",
+    "quantity": 2,
+    "unitPrice": 500.00,
     "amount": 1000.00,
     "invoiceType": "技术服务费",
     "invoiceCategory": "NORMAL",
@@ -590,6 +602,7 @@ stateDiagram-v2
 | 字段 | 说明 |
 | :--- | :--- |
 | `specification` / `unit` | 规格型号 / 单位，提交时未填写则为 `null` |
+| `quantity` / `unitPrice` | 数量 / 单价，提交时未填写则为 `null` |
 | `taxRate` | 税率 / 是否免税：`EXEMPT` 免税或 `1%`~`13%` 整数税率；新增税率字段前的历史记录统一返回 `EXEMPT` |
 | `feeRate` | 本单扣除费率 = 税率 + 加点（由 `sellerCompany` + `invoiceCategory` + `taxRate` 决定），如 `0.0900` 表示 9% |
 | `deductedQuota` | 本单实际扣除金额（元）= 开票金额 × `feeRate`，取消 / 红冲时按此金额原路退还 |
@@ -629,6 +642,8 @@ stateDiagram-v2
     "taxNumber": "91110108MA00000000",
     "specification": "标准版",
     "unit": "项",
+    "quantity": 2,
+    "unitPrice": 500.00,
     "amount": 1000.00,
     "invoiceCategory": "NORMAL",
     "sellerCompany": "DEFAULT",
@@ -1686,7 +1701,7 @@ curl --fail -o sealed_56.pdf "$BASE/documents/56/download" -H "X-API-KEY: $KEY"
 - 服务端对请求字段做严格校验，请对照 5.2.1 / 5.2.2 的字段表逐一核对字段名（区分大小写）。
 
 ### Q8: 重试提交时提示 `40902 Idempotency-Key 已用于其他发票申请`？
-- 相同 `outTradeNo` 或相同 `Idempotency-Key` 已存在一笔申请，但本次请求的内容与首次不一致。比对字段包括 `companyName`、`taxNumber`、`specification`、`unit`、`amount`、`invoiceType`、`invoiceCategory`、`sellerCompany`、`taxRate`。
+- 相同 `outTradeNo` 或相同 `Idempotency-Key` 已存在一笔申请，但本次请求的内容与首次不一致。比对字段包括 `companyName`、`taxNumber`、`specification`、`unit`、`quantity`、`unitPrice`、`amount`、`invoiceType`、`invoiceCategory`、`sellerCompany`、`taxRate`。
 - 如果是网络重试，请确保重试报文与首次完全一致；如果确实是一笔新申请，请使用新的 `outTradeNo` 与新的幂等键。
 
 ### Q9: 规格型号 / 单位填错了，能通过接口修改吗？

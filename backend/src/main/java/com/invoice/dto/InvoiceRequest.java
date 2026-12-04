@@ -3,6 +3,7 @@ package com.invoice.dto;
 import lombok.Data;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -32,6 +33,19 @@ public class InvoiceRequest {
      */
     @Size(max = 20, message = "单位不能超过 20 个字符")
     private String unit;
+
+    /**
+     * 数量（选填，正整数 >= 1；与单价成对填写）
+     */
+    @Min(value = 1, message = "数量必须为大于等于 1 的整数")
+    private Integer quantity;
+
+    /**
+     * 单价（选填，最多 2 位小数，>= 0.01；与数量成对填写）
+     */
+    @DecimalMin(value = "0.01", message = "单价必须大于等于 0.01")
+    @Digits(integer = 10, fraction = 2, message = "单价最多 10 位整数和 2 位小数")
+    private BigDecimal unitPrice;
     
     @NotNull(message = "开票金额不能为空")
     @DecimalMin(value = "0.01", message = "开票金额必须大于等于 0.01")

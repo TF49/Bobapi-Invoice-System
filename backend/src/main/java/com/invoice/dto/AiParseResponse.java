@@ -25,6 +25,26 @@ public class AiParseResponse {
     private String taxNumber;
 
     /**
+     * 识别到的规格型号，未识别到则为 null
+     */
+    private String specification;
+
+    /**
+     * 识别到的单位，未识别到则为 null
+     */
+    private String unit;
+
+    /**
+     * 识别到的数量（正整数 >= 1），未识别到则为 null
+     */
+    private Integer quantity;
+
+    /**
+     * 识别到的单价（最多 2 位小数 >= 0.01），未识别到则为 null
+     */
+    private BigDecimal unitPrice;
+
+    /**
      * 识别到的开票金额，未识别到则为 null
      */
     private BigDecimal amount;
@@ -35,8 +55,28 @@ public class AiParseResponse {
     private String invoiceType;
 
     /**
+     * 识别到的发票票种（NORMAL 普票 / VAT_SPECIAL 专票），未识别到则为 null
+     */
+    private String invoiceCategory;
+
+    /**
+     * 识别到的出票主体（DEFAULT 普通公司 / TECH 科技公司），未识别到则为 null
+     */
+    private String sellerCompany;
+
+    /**
+     * 识别到的税率（EXEMPT 免税 或 1%~13%），未识别到则为 null
+     */
+    private String taxRate;
+
+    /**
+     * 识别到的备注，未识别到则为 null
+     */
+    private String remark;
+
+    /**
      * 置信度：HIGH（公司名称、开票金额核心字段全部识别到）/ LOW（核心字段未识别到）
-     * <p>税号（taxNumber）与开票类型（invoiceType）为可选/辅助字段，不强制影响置信度计算。</p>
+     * <p>其余辅助字段不强制影响置信度计算。</p>
      */
     private String confidence;
 
@@ -44,4 +84,13 @@ public class AiParseResponse {
      * 提示信息，用于告知用户哪些字段未能识别
      */
     private String hint;
+
+    /**
+     * 兼容旧版 6 参构造方法
+     */
+    public AiParseResponse(String companyName, String taxNumber, BigDecimal amount,
+                           String invoiceType, String confidence, String hint) {
+        this(companyName, taxNumber, null, null, null, null, amount,
+                invoiceType, null, null, null, null, confidence, hint);
+    }
 }

@@ -187,5 +187,22 @@ describe('invoice batch import validation', () => {
     expect(result.data[1].invoiceCategory).toBe('普票')
     expect(result.data[1].remark).toBe('常规')
   })
+
+  it('parses and validates paired 数量 and 单价 columns', async () => {
+    const csv = '\uFEFF公司名称,税号,开票金额,开票类型,数量,单价\n' +
+      '公司A,91500123456789012A,300.00,技术服务费,3,100.00\n' +
+      '公司B,91500123456789013B,200.00,技术服务费,2,\n' +
+      '公司C,91500123456789014C,200.00,技术服务费,3,50.00\n' +
+      '公司D,91500123456789015D,200.00,技术服务费,1.5,100.00'
+    const file = new File([csv], 'invoices_qty.csv', { type: 'text/csv' })
+    const result = await parseInvoiceFile(file)
+    expect(result.success).toBe(true)
+
+    const validated = validateAllRows(result.data)
+    expect(validated[0].error).toBeUndefined()
+    expect(validated[1].error).toBe('填写数量时单价不能为空')
+    expect(validated[2].error).toBe('开票金额必须等于单价 × 数量（¥150.00）')
+    expect(validated[3].error).toBe('数量必须为大于等于 1 的整数')
+  })
 })
 
