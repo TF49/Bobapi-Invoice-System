@@ -77,14 +77,14 @@ class OpenAiCompatibleAiParseServiceTest {
     }
 
     @Test
-    void filtersInvalidTaxRateAndDisallowedInvoiceTypeAndMismatchedPricing() throws Exception {
+    void keepsCustomInvoiceTypeWhileFilteringInvalidTaxRateAndMismatchedPricing() throws Exception {
         String aiJson = """
                 {
                   "companyName": "北京测试有限公司",
                   "quantity": 2,
                   "unitPrice": 100.00,
                   "amount": 250.00,
-                  "invoiceType": "非白名单服务费",
+                  "invoiceType": " 咨询服务费 ",
                   "invoiceCategory": "VAT_SPECIAL",
                   "sellerCompany": "TECH",
                   "taxRate": "6%"
@@ -96,8 +96,7 @@ class OpenAiCompatibleAiParseServiceTest {
         assertThat(result.getQuantity()).isNull();
         assertThat(result.getUnitPrice()).isNull();
         assertThat(result.getAmount()).isEqualByComparingTo("250.00");
-        // 不在 Bobapi 白名单内的开票类型应被过滤
-        assertThat(result.getInvoiceType()).isNull();
+        assertThat(result.getInvoiceType()).isEqualTo("咨询服务费");
         // 科技公司专票仅支持 1%、3%，6% 应被过滤
         assertThat(result.getTaxRate()).isNull();
     }

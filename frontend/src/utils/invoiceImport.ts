@@ -5,9 +5,7 @@
 
 import * as XLSX from 'xlsx';
 import { normalizeTaxRate } from './taxRate';
-
-export const FIXED_INVOICE_TYPE = '技术服务费';
-export const ALLOWED_INVOICE_TYPES = ['技术服务费', 'AI订阅服务费', '计算服务费', '研发和技术服务', '信息系统服务', 'AI算力', '网络技术服务', '资料打印服务费'] as const;
+import { MAX_INVOICE_TYPE_LENGTH } from './invoiceType';
 
 export interface ParsedInvoiceRow {
   rowNumber: number;       // 原始文件行号（从2开始，第1行是表头）
@@ -395,16 +393,11 @@ export function validateRow(row: ParsedInvoiceRow): string | null {
   }
 
   // 开票类型校验
-  if (!row.invoiceType) {
+  const invoiceType = row.invoiceType.trim();
+  if (!invoiceType) {
     return '开票类型不能为空';
   }
-  if (!ALLOWED_INVOICE_TYPES.includes(row.invoiceType as any)) {
-    const formattedTypes = ALLOWED_INVOICE_TYPES.length <= 2
-      ? ALLOWED_INVOICE_TYPES.join('或')
-      : ALLOWED_INVOICE_TYPES.slice(0, -1).join('、') + '或' + ALLOWED_INVOICE_TYPES[ALLOWED_INVOICE_TYPES.length - 1];
-    return `开票类型必须为${formattedTypes}`;
-  }
-  if (row.invoiceType.length > 100) {
+  if (invoiceType.length > MAX_INVOICE_TYPE_LENGTH) {
     return '开票类型不能超过 100 个字符';
   }
 

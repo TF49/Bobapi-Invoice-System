@@ -527,4 +527,34 @@ describe('AdminInvoice', () => {
       clearQuantityAndUnitPrice: false
     }))
   })
+
+  it('allows entering custom invoiceType in edit dialog and shows red tip', async () => {
+    const inv: Invoice = {
+      ...pendingInvoice,
+      id: 508,
+      invoiceType: '技术服务费'
+    }
+    mockedInvoiceApi.getAllInvoices.mockResolvedValue([inv])
+    mockedInvoiceApi.updateInvoice.mockResolvedValue({} as never)
+
+    const page = await mountPage()
+    await page.find('.action-btn.icon-only-btn').trigger('click')
+    await flushPromises()
+
+    const typeInput = page.findAllComponents({ name: 'ElAutocomplete' })
+      .find(c => c.find('[data-testid="invoice-type-select"]').exists())
+    expect(typeInput).toBeTruthy()
+    await typeInput!.setValue('  咨询服务费  ')
+    await flushPromises()
+
+    expect(page.find('.invoice-type-tip').classes()).toContain('invoice-type-tip--warning')
+
+    const saveBtn = page.findAll('.dialog-footer button').find(b => b.text().includes('保存修改'))
+    await saveBtn!.trigger('click')
+    await flushPromises()
+
+    expect(mockedInvoiceApi.updateInvoice).toHaveBeenCalledWith(508, expect.objectContaining({
+      invoiceType: '咨询服务费'
+    }))
+  })
 })

@@ -70,7 +70,7 @@ public class AiVerifyRequest {
     private BigDecimal amount;
 
     /**
-     * 初步提取的开票类型（可为 null，若有则辅助 AI 核查；必须为允许的类型之一）
+     * 初步提取的开票类目（可为 null，若有则辅助 AI 核查）
      */
     @Size(max = 100, message = "开票类型长度不能超过 100 个字符")
     private String invoiceType;

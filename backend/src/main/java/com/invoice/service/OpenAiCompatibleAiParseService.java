@@ -44,9 +44,6 @@ public class OpenAiCompatibleAiParseService implements AiParseService {
     private static final int MAX_UNIT_LENGTH = 20;
     private static final int MAX_REMARK_LENGTH = 500;
 
-    /** 允许的开票类型白名单（直接引用 InvoiceService 中的权威定义，两处保持同步） */
-    private static final java.util.Set<String> ALLOWED_INVOICE_TYPES = InvoiceService.ALLOWED_INVOICE_TYPES;
-
     /** 支持的 AI 服务商白名单（单一来源，供校验与默认地址/模型解析共用） */
     private static final Set<String> SUPPORTED_PROVIDERS = Set.of("deepseek", "openai", "gemini", "qwen");
 
@@ -59,7 +56,7 @@ public class OpenAiCompatibleAiParseService implements AiParseService {
               "quantity": 2（数量，正整数 >= 1；若未提及或非正整数则为 null）,
               "unitPrice": 500.00（单价数字，单位元，最多 2 位小数 >= 0.01；若未提及则为 null）,
               "amount": 1000.00（开票总金额数字，单位元，最多 2 位小数 >= 0.01；若仅提及单价和数量可计算单价*数量，若未找到则为 null）,
-              "invoiceType": "开票类型（仅限：技术服务费、AI订阅服务费、计算服务费、研发和技术服务、信息系统服务、AI算力、网络技术服务、资料打印服务费之一；若文本中未明确提及任何一种则输出 null）",
+              "invoiceType": "开票类目（字符串，不超过 100 字；按原文提取明确指定的类目，例如技术服务费、AI订阅服务费或其他自定义类目，若未明确提及则输出 null）",
               "invoiceCategory": "发票票种：普票/普通发票填 NORMAL，专票/专用发票填 VAT_SPECIAL；若文本未提及则为 null",
               "sellerCompany": "出票主体：普通公司填 DEFAULT，科技公司填 TECH；若文本未提及则为 null",
               "taxRate": "税率：免税填 EXEMPT，整数税率填 1%~13%（如 3%、6%、9%、13%）；若文本未提及则为 null",
@@ -254,10 +251,9 @@ public class OpenAiCompatibleAiParseService implements AiParseService {
         unitPrice = reconciled.unitPrice();
         amount = reconciled.amount();
 
-        // 提取并校验 invoiceType（白名单过滤，不在白名单内则返回 null）
-        String rawInvoiceType = cleanText(parsedJson, "invoiceType", 100, false);
-        String invoiceType = rawInvoiceType != null && ALLOWED_INVOICE_TYPES.contains(rawInvoiceType)
-                ? rawInvoiceType : null;
+        String invoiceType = parsedJson.path("invoiceType").isTextual()
+                ? cleanText(parsedJson, "invoiceType", InvoiceService.MAX_INVOICE_TYPE_LENGTH, false)
+                : null;
 
         String invoiceCategory = normalizeInvoiceCategory(cleanText(parsedJson, "invoiceCategory", 50, false));
         String sellerCompany = normalizeSellerCompany(cleanText(parsedJson, "sellerCompany", 50, false));

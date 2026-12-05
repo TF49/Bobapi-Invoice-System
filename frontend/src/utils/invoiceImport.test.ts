@@ -107,7 +107,7 @@ describe('invoice batch import validation', () => {
     expect(validateRow(row({ amount: '12.345' }))).toBe('开票金额格式不正确')
   })
 
-  it('accepts allowed invoice types and rejects unsupported invoice types', () => {
+  it('accepts preset and custom invoice types and rejects blank or overlong values', () => {
     expect(validateRow(row({ invoiceType: '技术服务费' }))).toBeNull()
     expect(validateRow(row({ invoiceType: 'AI订阅服务费' }))).toBeNull()
     expect(validateRow(row({ invoiceType: '计算服务费' }))).toBeNull()
@@ -116,7 +116,10 @@ describe('invoice batch import validation', () => {
     expect(validateRow(row({ invoiceType: 'AI算力' }))).toBeNull()
     expect(validateRow(row({ invoiceType: '网络技术服务' }))).toBeNull()
     expect(validateRow(row({ invoiceType: '资料打印服务费' }))).toBeNull()
-    expect(validateRow(row({ invoiceType: '咨询服务费' }))).toBe('开票类型必须为技术服务费、AI订阅服务费、计算服务费、研发和技术服务、信息系统服务、AI算力、网络技术服务或资料打印服务费')
+    expect(validateRow(row({ invoiceType: ' 咨询服务费 ' }))).toBeNull()
+    expect(validateRow(row({ invoiceType: '   ' }))).toBe('开票类型不能为空')
+    expect(validateRow(row({ invoiceType: '咨'.repeat(100) }))).toBeNull()
+    expect(validateRow(row({ invoiceType: '咨'.repeat(101) }))).toBe('开票类型不能超过 100 个字符')
   })
 
   it('compares duplicate rows after normalization', () => {

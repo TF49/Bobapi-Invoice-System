@@ -61,6 +61,12 @@ const completedInvoice: Invoice = {
   fileName: 'invoice.png'
 }
 
+/** 开票类目输入框（el-autocomplete：可选常用类目，也可手动输入） */
+function findInvoiceTypeInput(page: ReturnType<typeof mount>) {
+  return page.findAllComponents({ name: 'ElAutocomplete' })
+    .find(c => c.find('[data-testid="invoice-type-select"]').exists())
+}
+
 async function mountPage() {
   wrapper = mount(UserInvoice, {
     attachTo: document.body,
@@ -513,11 +519,10 @@ describe('UserInvoice', () => {
     await inputs[1].setValue('91410100MAE5H38A0F')
     await inputs[6].setValue('500.00')
 
-    const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
-    if (typeSelect) {
-      await typeSelect.setValue('AI订阅服务费')
-      await flushPromises()
-    }
+    const typeInput = findInvoiceTypeInput(page)
+    expect(typeInput).toBeTruthy()
+    await typeInput!.setValue('AI订阅服务费')
+    await flushPromises()
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -546,11 +551,10 @@ describe('UserInvoice', () => {
     await inputs[1].setValue('91410100MAE5H38A0F')
     await inputs[6].setValue('1000.00')
 
-    const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
-    if (typeSelect) {
-      await typeSelect.setValue('计算服务费')
-      await flushPromises()
-    }
+    const typeInput = findInvoiceTypeInput(page)
+    expect(typeInput).toBeTruthy()
+    await typeInput!.setValue('计算服务费')
+    await flushPromises()
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -579,11 +583,10 @@ describe('UserInvoice', () => {
     await inputs[1].setValue('91410100MAE5H38A0F')
     await inputs[6].setValue('2000.00')
 
-    const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
-    if (typeSelect) {
-      await typeSelect.setValue('研发和技术服务')
-      await flushPromises()
-    }
+    const typeInput = findInvoiceTypeInput(page)
+    expect(typeInput).toBeTruthy()
+    await typeInput!.setValue('研发和技术服务')
+    await flushPromises()
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
     const submit = submitButtons[submitButtons.length - 1]
@@ -612,9 +615,9 @@ describe('UserInvoice', () => {
     await inputs[1].setValue('91410100MAE5H38A0F')
     await inputs[6].setValue('1500.00')
 
-    const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
-    expect(typeSelect).toBeTruthy()
-    await typeSelect!.setValue('信息系统服务')
+    const typeInput = findInvoiceTypeInput(page)
+    expect(typeInput).toBeTruthy()
+    await typeInput!.setValue('信息系统服务')
     await flushPromises()
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
@@ -644,9 +647,9 @@ describe('UserInvoice', () => {
     await inputs[1].setValue('91410100MAE5H38A0F')
     await inputs[6].setValue('2000.00')
 
-    const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
-    expect(typeSelect).toBeTruthy()
-    await typeSelect!.setValue('AI算力')
+    const typeInput = findInvoiceTypeInput(page)
+    expect(typeInput).toBeTruthy()
+    await typeInput!.setValue('AI算力')
     await flushPromises()
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
@@ -676,9 +679,9 @@ describe('UserInvoice', () => {
     await inputs[1].setValue('91410100MAE5H38A0F')
     await inputs[6].setValue('1800.00')
 
-    const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
-    expect(typeSelect).toBeTruthy()
-    await typeSelect!.setValue('网络技术服务')
+    const typeInput = findInvoiceTypeInput(page)
+    expect(typeInput).toBeTruthy()
+    await typeInput!.setValue('网络技术服务')
     await flushPromises()
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
@@ -708,9 +711,9 @@ describe('UserInvoice', () => {
     await inputs[1].setValue('91410100MAE5H38A0F')
     await inputs[6].setValue('600.00')
 
-    const typeSelect = page.findAllComponents({ name: 'ElSelect' }).find(c => c.classes('type-select'))
-    expect(typeSelect).toBeTruthy()
-    await typeSelect!.setValue('资料打印服务费')
+    const typeInput = findInvoiceTypeInput(page)
+    expect(typeInput).toBeTruthy()
+    await typeInput!.setValue('资料打印服务费')
     await flushPromises()
 
     const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
@@ -724,6 +727,45 @@ describe('UserInvoice', () => {
         taxNumber: '91410100MAE5H38A0F',
         amount: 600.00,
         invoiceType: '资料打印服务费'
+      }),
+      expect.any(String)
+    )
+  })
+
+  it('defaults invoice type to 技术服务费, shows red tip for custom input, and submits custom invoice type', async () => {
+    const page = await mountPage()
+    const openSubmitBtn = page.findAll('button').find(button => button.text().includes('提交申请'))
+    await openSubmitBtn!.trigger('click')
+    await flushPromises()
+
+    const typeInput = findInvoiceTypeInput(page)
+    expect(typeInput).toBeTruthy()
+    expect(typeInput!.props('modelValue')).toBe('技术服务费')
+    expect(page.find('.invoice-type-tip').classes()).not.toContain('invoice-type-tip--warning')
+
+    const inputs = page.find('.submit-invoice-dialog').findAll('input')
+    await inputs[0].setValue('某某咨询有限公司')
+    await inputs[1].setValue('91410100MAE5H38A0F')
+    await inputs[6].setValue('900.00')
+
+    await typeInput!.setValue('  咨询服务费  ')
+    await flushPromises()
+
+    const tip = page.find('.invoice-type-tip')
+    expect(tip.classes()).toContain('invoice-type-tip--warning')
+    expect(tip.text()).toContain('非默认类目')
+
+    const submitButtons = page.findAll('button').filter(button => button.text().includes('提交申请'))
+    const submit = submitButtons[submitButtons.length - 1]
+    await submit!.trigger('click')
+    await flushPromises()
+
+    expect(mockedApi.createInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companyName: '某某咨询有限公司',
+        taxNumber: '91410100MAE5H38A0F',
+        amount: 900.00,
+        invoiceType: '咨询服务费'
       }),
       expect.any(String)
     )

@@ -133,13 +133,31 @@ class InvoiceServiceTest {
     }
 
     @Test
-    void rejectsNonFixedInvoiceType() {
+    void rejectsOverlongInvoiceType() {
         assertThatThrownBy(() -> service.createInvoice(
                 8L, "12345678-1234-1234-1234-123456789012",
-                "示例公司", "ABCDEFGHIJKLMNO", new BigDecimal("100.00"), "咨询服务费", null))
+                "示例公司", "ABCDEFGHIJKLMNO", new BigDecimal("100.00"), "咨".repeat(101), null))
                 .isInstanceOf(BusinessException.class)
-                .hasMessage("开票类型必须为技术服务费、AI订阅服务费、计算服务费、研发和技术服务、信息系统服务、AI算力、网络技术服务或资料打印服务费");
+                .hasMessage("开票类型不能超过 100 个字符");
         verify(invoiceMapper, never()).insert(any(Invoice.class));
+    }
+
+    @Test
+    void createsInvoiceWithTrimmedCustomInvoiceType() {
+        when(invoiceMapper.insert(any(Invoice.class))).thenAnswer(invocation -> {
+            Invoice invoice = invocation.getArgument(0);
+            invoice.setId(99L);
+            return 1;
+        });
+
+        InvoiceResponse response = service.createInvoice(
+                8L, "12345678-1234-1234-1234-123456789099",
+                "示例公司", "ABCDEFGHIJKLMNO", new BigDecimal("100.00"), " 咨询服务费 ", null);
+
+        assertThat(response.invoiceType()).isEqualTo("咨询服务费");
+        org.mockito.ArgumentCaptor<Invoice> captor = org.mockito.ArgumentCaptor.forClass(Invoice.class);
+        verify(invoiceMapper).insert(captor.capture());
+        assertThat(captor.getValue().getInvoiceType()).isEqualTo("咨询服务费");
     }
 
     @Test
@@ -173,11 +191,12 @@ class InvoiceServiceTest {
 
         OpenInvoiceResponse response = service.createOpenInvoice(
                 8L, "OUT-150", null, "API公司", "ABCDEFGHIJKLMNO",
-                new BigDecimal("150.00"), InvoiceService.FIXED_INVOICE_TYPE, "API申请");
+                new BigDecimal("150.00"), "", "API申请");
 
         assertThat(response.submissionType()).isEqualTo("API");
         org.mockito.ArgumentCaptor<Invoice> captor = org.mockito.ArgumentCaptor.forClass(Invoice.class);
         verify(invoiceMapper).insert(captor.capture());
+        assertThat(captor.getValue().getInvoiceType()).isEqualTo(InvoiceService.FIXED_INVOICE_TYPE);
         assertThat(captor.getValue().getSubmissionType()).isEqualTo("API");
         verify(userQuotaService).deductQuota(eq(8L), eq(new BigDecimal("4.50")), eq(150L),
                 org.mockito.ArgumentMatchers.contains("普通公司普票，免税 + 3% = 扣除费率 3%"));

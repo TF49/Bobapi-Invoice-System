@@ -1108,16 +1108,27 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="开票类型" prop="invoiceType">
-          <el-select v-model="editForm.invoiceType" placeholder="请选择开票类型" class="type-select">
-            <el-option label="技术服务费" value="技术服务费" />
-            <el-option label="AI订阅服务费" value="AI订阅服务费" />
-            <el-option label="计算服务费" value="计算服务费" />
-            <el-option label="研发和技术服务" value="研发和技术服务" />
-            <el-option label="信息系统服务" value="信息系统服务" />
-            <el-option label="AI算力" value="AI算力" />
-            <el-option label="网络技术服务" value="网络技术服务" />
-            <el-option label="资料打印服务费" value="资料打印服务费" />
-          </el-select>
+          <el-autocomplete
+            v-model="editForm.invoiceType"
+            :fetch-suggestions="queryInvoiceTypeSuggestions"
+            placeholder="请选择或输入开票类目"
+            class="type-select"
+            :maxlength="MAX_INVOICE_TYPE_LENGTH"
+            clearable
+            data-testid="invoice-type-select"
+          >
+            <template #suffix>
+              <el-icon class="invoice-type-arrow"><ArrowDown /></el-icon>
+            </template>
+          </el-autocomplete>
+          <div
+            class="invoice-type-tip"
+            :class="{ 'invoice-type-tip--warning': !isDefaultInvoiceType(editForm.invoiceType) }"
+          >
+            {{ isDefaultInvoiceType(editForm.invoiceType)
+              ? '可从下拉中选择常用类目，也可直接输入其他类目'
+              : '非默认类目（非技术服务费），提交后列表中将标红显示，请确认无误' }}
+          </div>
         </el-form-item>
         <el-form-item label="免税/税率" prop="taxRate">
           <el-select v-model="editForm.taxRate" placeholder="请选择税率" class="type-select">
@@ -1610,16 +1621,27 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="开票类型" prop="invoiceType">
-          <el-select v-model="submitForm.invoiceType" placeholder="请选择开票类型" class="type-select">
-            <el-option label="技术服务费" value="技术服务费" />
-            <el-option label="AI订阅服务费" value="AI订阅服务费" />
-            <el-option label="计算服务费" value="计算服务费" />
-            <el-option label="研发和技术服务" value="研发和技术服务" />
-            <el-option label="信息系统服务" value="信息系统服务" />
-            <el-option label="AI算力" value="AI算力" />
-            <el-option label="网络技术服务" value="网络技术服务" />
-            <el-option label="资料打印服务费" value="资料打印服务费" />
-          </el-select>
+          <el-autocomplete
+            v-model="submitForm.invoiceType"
+            :fetch-suggestions="queryInvoiceTypeSuggestions"
+            placeholder="请选择或输入开票类目"
+            class="type-select"
+            :maxlength="MAX_INVOICE_TYPE_LENGTH"
+            clearable
+            data-testid="invoice-type-select"
+          >
+            <template #suffix>
+              <el-icon class="invoice-type-arrow"><ArrowDown /></el-icon>
+            </template>
+          </el-autocomplete>
+          <div
+            class="invoice-type-tip"
+            :class="{ 'invoice-type-tip--warning': !isDefaultInvoiceType(submitForm.invoiceType) }"
+          >
+            {{ isDefaultInvoiceType(submitForm.invoiceType)
+              ? '可从下拉中选择常用类目，也可直接输入其他类目'
+              : '非默认类目（非技术服务费），提交后列表中将标红显示，请确认无误' }}
+          </div>
         </el-form-item>
         <el-form-item label="免税/税率" prop="taxRate">
           <el-select v-model="submitForm.taxRate" placeholder="请选择税率" class="type-select">
@@ -1692,6 +1714,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, type FormInstance } from 'element-plus'
 import type { UploadRawFile } from 'element-plus'
 import {
+  ArrowDown,
   Check,
   CircleCheck,
   Clock,
@@ -1727,6 +1750,12 @@ import {
 } from '@element-plus/icons-vue'
 import { invoiceApi, type Invoice, type InvoiceRequest, type BatchInvoiceItemRequest } from '@/api/invoice'
 import { getTaxRateOptionsWithFee, coerceTaxRate, validateTaxRateFor, DEFAULT_TAX_RATE, formatTaxRate, calculateDeductAmount, getDeductRatePercent, describeDeductRate, describeTaxRateRange } from '@/utils/taxRate'
+import {
+  DEFAULT_INVOICE_TYPE,
+  MAX_INVOICE_TYPE_LENGTH,
+  isDefaultInvoiceType,
+  queryInvoiceTypeSuggestions
+} from '@/utils/invoiceType'
 import {
   MAX_INVOICE_AMOUNT,
   computeUnitPriceAmount,
@@ -2386,7 +2415,7 @@ const editForm = reactive<InvoiceRequest & { invoiceCategory: string; sellerComp
   quantity: null,
   unitPrice: null,
   amount: 0.01,
-  invoiceType: '技术服务费',
+  invoiceType: DEFAULT_INVOICE_TYPE,
   invoiceCategory: 'NORMAL',
   sellerCompany: 'DEFAULT',
   taxRate: DEFAULT_TAX_RATE,
@@ -2455,7 +2484,10 @@ const editRules = {
     { required: true, message: '请输入开票金额', trigger: 'blur' },
     { type: 'number', min: 0.01, max: 9999999999.99, message: '开票金额必须在有效范围内', trigger: 'change' }
   ],
-  invoiceType: [{ required: true, message: '请选择开票类型', trigger: 'change' }],
+  invoiceType: [
+    { required: true, whitespace: true, message: '请选择或输入开票类目', trigger: ['blur', 'change'] },
+    { max: 100, message: '开票类目不能超过 100 个字符', trigger: ['blur', 'change'] }
+  ],
   taxRate: [{ required: true, validator: buildTaxRateValidator(editForm), trigger: 'change' }]
 }
 
@@ -2472,7 +2504,7 @@ const handleEditInvoice = (row: Invoice) => {
   editForm.quantity = row.quantity ?? null
   editForm.unitPrice = row.unitPrice != null ? Number(row.unitPrice) : null
   editForm.amount = Number(row.amount)
-  editForm.invoiceType = row.invoiceType || '技术服务费'
+  editForm.invoiceType = row.invoiceType || DEFAULT_INVOICE_TYPE
   editForm.invoiceCategory = row.invoiceCategory || 'NORMAL'
   editForm.sellerCompany = row.sellerCompany || 'DEFAULT'
   editForm.taxRate = coerceTaxRate(row.taxRate, editForm.sellerCompany, editForm.invoiceCategory)
@@ -2500,7 +2532,7 @@ const handleEditSubmit = async () => {
       unitPrice: editForm.unitPrice ?? undefined,
       clearQuantityAndUnitPrice: editForm.quantity == null && editForm.unitPrice == null,
       amount: editForm.amount,
-      invoiceType: editForm.invoiceType,
+      invoiceType: editForm.invoiceType.trim(),
       invoiceCategory: editForm.invoiceCategory || 'NORMAL',
       sellerCompany: editForm.sellerCompany || 'DEFAULT',
       taxRate: editForm.taxRate || DEFAULT_TAX_RATE,
@@ -2747,7 +2779,7 @@ const submitForm = reactive({
   unitPrice: null as number | null,
   amount: 100,
   count: 1,
-  invoiceType: '技术服务费',
+  invoiceType: DEFAULT_INVOICE_TYPE,
   invoiceCategory: 'NORMAL',
   sellerCompany: 'DEFAULT',
   taxRate: DEFAULT_TAX_RATE as string,
@@ -2811,7 +2843,10 @@ const submitRules = {
     { required: true, message: '请输入开票张数', trigger: 'blur' },
     { type: 'number', min: 1, max: 100, message: '开票张数必须在 1 ~ 100 之间', trigger: 'change' }
   ],
-  invoiceType: [{ required: true, message: '请选择开票类型', trigger: 'change' }],
+  invoiceType: [
+    { required: true, whitespace: true, message: '请选择或输入开票类目', trigger: ['blur', 'change'] },
+    { max: 100, message: '开票类目不能超过 100 个字符', trigger: ['blur', 'change'] }
+  ],
   taxRate: [{ required: true, validator: buildTaxRateValidator(submitForm), trigger: 'change' }]
 }
 
@@ -2912,7 +2947,7 @@ const handleAiParse = async () => {
     aiStep.value = 'idle'
     aiProgress.value = 0
 
-    applyAiResultToForm(submitForm, merged, '技术服务费')
+    applyAiResultToForm(submitForm, merged, DEFAULT_INVOICE_TYPE)
     aiParseExpanded.value = false
     ElMessage.success('AI 识别结果已回填')
   } catch (err) {
@@ -2944,7 +2979,7 @@ const showSubmitDialog = () => {
   submitForm.unitPrice = null
   submitForm.amount = 100
   submitForm.count = 1
-  submitForm.invoiceType = '技术服务费'
+  submitForm.invoiceType = DEFAULT_INVOICE_TYPE
   submitForm.invoiceCategory = 'NORMAL'
   submitForm.sellerCompany = 'DEFAULT'
   submitForm.taxRate = DEFAULT_TAX_RATE
@@ -2988,7 +3023,7 @@ const handleSubmitInvoice = async () => {
         quantity: submitForm.quantity != null ? String(submitForm.quantity) : undefined,
         unitPrice: submitForm.unitPrice != null ? submitForm.unitPrice.toFixed(2) : undefined,
         amount: submitForm.amount.toFixed(2),
-        invoiceType: submitForm.invoiceType,
+        invoiceType: submitForm.invoiceType.trim(),
         invoiceCategory: submitForm.invoiceCategory || 'NORMAL',
         sellerCompany: submitForm.sellerCompany || 'DEFAULT',
         taxRate: submitForm.taxRate || DEFAULT_TAX_RATE,
@@ -3005,7 +3040,7 @@ const handleSubmitInvoice = async () => {
         quantity: submitForm.quantity ?? undefined,
         unitPrice: submitForm.unitPrice ?? undefined,
         amount: submitForm.amount,
-        invoiceType: submitForm.invoiceType,
+        invoiceType: submitForm.invoiceType.trim(),
         invoiceCategory: submitForm.invoiceCategory || 'NORMAL',
         sellerCompany: submitForm.sellerCompany || 'DEFAULT',
         taxRate: submitForm.taxRate || DEFAULT_TAX_RATE,
@@ -3613,6 +3648,21 @@ const handleBatchSuccess = async () => {
 
 .type-select {
   width: 100%;
+}
+
+.invoice-type-tip {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+}
+
+.invoice-type-tip--warning {
+  color: var(--el-color-danger);
+}
+
+.invoice-type-arrow {
+  color: var(--el-text-color-placeholder);
 }
 
 :global(.invoice-preview-dialog .el-dialog__footer .preview-dialog-footer) {

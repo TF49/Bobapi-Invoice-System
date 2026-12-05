@@ -50,7 +50,7 @@ public class AiParseResponse {
     private BigDecimal amount;
 
     /**
-     * 识别到的开票类型（技术服务费 / AI订阅服务费 / 计算服务费 / 研发和技术服务 / 信息系统服务 / AI算力 / 网络技术服务 / 资料打印服务费），未识别或不在白名单内则为 null
+     * 从原文识别到的开票类目，最长 100 字，未识别则为 null
      */
     private String invoiceType;
 
